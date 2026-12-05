@@ -26,6 +26,7 @@ import io.legado.app.constant.PreferKey
 import io.legado.app.databinding.ItemTextBinding
 import io.legado.app.databinding.PopupActionMenuBinding
 import io.legado.app.help.config.AppConfig
+import io.legado.app.help.config.SelectionMenuConfig
 import io.legado.app.utils.getPrefBoolean
 import io.legado.app.utils.gone
 import io.legado.app.utils.isAbsUrl
@@ -43,7 +44,9 @@ class TextActionMenu(private val context: Context, private val callBack: CallBac
     private val adapter = Adapter(context).apply {
         setHasStableIds(true)
     }
-    private val menuItems: List<MenuItemImpl>
+    private var menuItems: List<MenuItemImpl> = emptyList()
+    private val myMenuItems = arrayListOf<MenuItemImpl>()
+    private val otherMenuItems = arrayListOf<MenuItemImpl>()
     private val visibleMenuItems = arrayListOf<MenuItemImpl>()
     private val moreMenuItems = arrayListOf<MenuItemImpl>()
     private val expandTextMenu get() = context.getPrefBoolean(PreferKey.expandTextMenu)
@@ -62,9 +65,9 @@ class TextActionMenu(private val context: Context, private val callBack: CallBac
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
             onInitializeMenu(otherMenu)
         }
-        menuItems = myMenu.visibleItems + otherMenu.visibleItems
-        visibleMenuItems.addAll(menuItems.subList(0, 5))
-        moreMenuItems.addAll(menuItems.subList(5, menuItems.size))
+        myMenuItems.addAll(myMenu.visibleItems)
+        otherMenuItems.addAll(otherMenu.visibleItems)
+        buildMenuItems()
         binding.recyclerView.adapter = adapter
         binding.recyclerViewMore.adapter = adapter
         setOnDismissListener {
@@ -91,13 +94,48 @@ class TextActionMenu(private val context: Context, private val callBack: CallBac
         upMenu()
     }
 
+    /**
+     * 按用户配置的顺序和区域重建菜单
+     */
+    private fun buildMenuItems() {
+        visibleMenuItems.clear()
+        moreMenuItems.clear()
+        val ownItems = myMenuItems.associateBy { it.itemId }
+        val floatItems = arrayListOf<MenuItemImpl>()
+        val moreItems = arrayListOf<MenuItemImpl>()
+        SelectionMenuConfig.items().forEach { config ->
+            val target = when (config.section) {
+                SelectionMenuConfig.SECTION_FLOAT -> floatItems
+                SelectionMenuConfig.SECTION_MORE -> moreItems
+                else -> null
+            } ?: return@forEach
+            if (config.id == SelectionMenuConfig.ID_OTHER_APPS) {
+                target.addAll(otherMenuItems)
+            } else {
+                ownItems[config.id]?.let { target.add(it) }
+            }
+        }
+        // 浮动条不能为空，否则菜单没法操作
+        if (floatItems.isEmpty() && moreItems.isNotEmpty()) {
+            floatItems.add(moreItems.removeAt(0))
+        }
+        visibleMenuItems.addAll(floatItems)
+        moreMenuItems.addAll(moreItems)
+        menuItems = floatItems + moreItems
+    }
+
     fun upMenu() {
+        buildMenuItems()
         if (expandTextMenu) {
             adapter.setItems(menuItems)
             binding.ivMenuMore.gone()
         } else {
             adapter.setItems(visibleMenuItems)
-            binding.ivMenuMore.visible()
+            if (moreMenuItems.isEmpty()) {
+                binding.ivMenuMore.gone()
+            } else {
+                binding.ivMenuMore.visible()
+            }
         }
     }
 

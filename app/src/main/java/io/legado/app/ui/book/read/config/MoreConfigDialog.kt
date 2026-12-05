@@ -10,7 +10,6 @@ import android.view.View
 import android.view.ViewConfiguration
 import android.view.ViewGroup
 import android.view.WindowManager
-import android.widget.LinearLayout
 import androidx.preference.Preference
 import io.legado.app.R
 import io.legado.app.base.BasePrefDialogFragment
@@ -25,12 +24,14 @@ import io.legado.app.model.ReadBook
 import io.legado.app.ui.book.read.ReadBookActivity
 import io.legado.app.ui.book.read.page.provider.ChapterProvider
 import io.legado.app.ui.widget.number.NumberPickerDialog
+import io.legado.app.utils.applyNavigationBarPadding
 import io.legado.app.utils.canvasrecorder.CanvasRecorderFactory
 import io.legado.app.utils.dpToPx
 import io.legado.app.utils.getPrefBoolean
 import io.legado.app.utils.postEvent
 import io.legado.app.utils.removePref
 import io.legado.app.utils.setEdgeEffectColor
+import io.legado.app.utils.showDialogFragment
 
 class MoreConfigDialog : BasePrefDialogFragment() {
     private val readPreferTag = "readPreferenceFragment"
@@ -38,8 +39,9 @@ class MoreConfigDialog : BasePrefDialogFragment() {
     override fun onStart() {
         super.onStart()
         dialog?.window?.run {
+            addFlags(WindowManager.LayoutParams.FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS)
             clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
-            setBackgroundDrawableResource(R.color.background)
+            setBackgroundDrawableResource(android.R.color.transparent)
             decorView.setPadding(0, 0, 0, 0)
             val attr = attributes
             attr.dimAmount = 0.0f
@@ -55,11 +57,22 @@ class MoreConfigDialog : BasePrefDialogFragment() {
         savedInstanceState: Bundle?
     ): View {
         (activity as ReadBookActivity).bottomDialog++
-        val view = LinearLayout(context)
-        view.setBackgroundColor(requireContext().bottomBackground)
-        view.id = R.id.tag1
-        container?.addView(view)
-        return view
+        val cardView = com.google.android.material.card.MaterialCardView(requireContext()).apply {
+            val lp = ViewGroup.MarginLayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            )
+            lp.setMargins(12.dpToPx(), 0, 12.dpToPx(), 12.dpToPx())
+            layoutParams = lp
+            radius = 16.dpToPx().toFloat()
+            cardElevation = 8.dpToPx().toFloat()
+            strokeWidth = 0
+            id = R.id.tag1
+            setCardBackgroundColor(requireContext().bottomBackground)
+        }
+        cardView.applyNavigationBarPadding()
+        container?.addView(cardView)
+        return cardView
     }
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
@@ -101,6 +114,7 @@ class MoreConfigDialog : BasePrefDialogFragment() {
             preferenceManager
                 .sharedPreferences
                 ?.registerOnSharedPreferenceChangeListener(this)
+            (activity as? ReadBookActivity)?.textActionMenu?.upMenu()
         }
 
         override fun onPause() {
@@ -134,7 +148,8 @@ class MoreConfigDialog : BasePrefDialogFragment() {
 
                 PreferKey.textFullJustify,
                 PreferKey.textBottomJustify,
-                PreferKey.useZhLayout -> {
+                PreferKey.useZhLayout,
+                PreferKey.adaptSpecialStyle-> {
                     postEvent(EventBus.UP_CONFIG, arrayListOf(5))
                 }
 
@@ -179,6 +194,7 @@ class MoreConfigDialog : BasePrefDialogFragment() {
         override fun onPreferenceTreeClick(preference: Preference): Boolean {
             when (preference.key) {
                 "customPageKey" -> PageKeyDialog(requireContext()).show()
+                "customSelectMenu" -> showDialogFragment(SelectMenuConfigDialog())
                 "clickRegionalConfig" -> {
                     (activity as? ReadBookActivity)?.showClickRegionalConfig()
                 }
@@ -192,6 +208,18 @@ class MoreConfigDialog : BasePrefDialogFragment() {
                         .show {
                             AppConfig.pageTouchSlop = it
                             postEvent(EventBus.UP_CONFIG, arrayListOf(4))
+                        }
+                }
+
+                PreferKey.pageTouchClick -> {
+                    NumberPickerDialog(requireContext())
+                        .setTitle(getString(R.string.page_touch_click_dialog_title))
+                        .setMaxValue(399)
+                        .setMinValue(0)
+                        .setValue(AppConfig.pageTouchClick)
+                        .show {
+                            AppConfig.pageTouchClick = it
+                            postEvent(EventBus.UP_CONFIG, arrayListOf(12))
                         }
                 }
             }

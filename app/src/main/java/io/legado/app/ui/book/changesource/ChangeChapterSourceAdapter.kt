@@ -36,8 +36,25 @@ class ChangeChapterSourceAdapter(
         override fun areContentsTheSame(oldItem: SearchBook, newItem: SearchBook): Boolean {
             return oldItem.originName == newItem.originName
                     && oldItem.getDisplayLastChapterTitle() == newItem.getDisplayLastChapterTitle()
+                    && viewModel.isPinned(oldItem.origin) == viewModel.isPinned(newItem.origin)
         }
 
+    }
+
+    /**
+     * 当前源加【当前】前缀，收藏置顶的源加 ★ 前缀
+     */
+    private fun originText(item: SearchBook): String {
+        val pinHint =
+            if (item.bookUrl.startsWith("pinned://"))
+                context.getString(R.string.change_source_pin_hint)
+            else ""
+        return when {
+            item.origin == viewModel.curOrigin ->
+                context.getString(R.string.change_source_current_tag) + item.originName
+            viewModel.isPinned(item.origin) -> "★ " + item.originName + pinHint
+            else -> item.originName
+        }
     }
 
     override fun getViewBinding(parent: ViewGroup): ItemChangeSourceBinding {
@@ -52,7 +69,7 @@ class ChangeChapterSourceAdapter(
     ) {
         binding.apply {
             if (payloads.isEmpty()) {
-                tvOrigin.text = item.originName
+                tvOrigin.text = originText(item)
                 tvAuthor.text = item.author
                 tvLast.text = item.getDisplayLastChapterTitle()
                 tvCurrentChapterWordCount.text = item.chapterWordCountText
@@ -67,7 +84,7 @@ class ChangeChapterSourceAdapter(
                     val bundle = payloads[i] as Bundle
                     bundle.keySet().forEach {
                         when (it) {
-                            "name" -> tvOrigin.text = item.originName
+                            "name" -> tvOrigin.text = originText(item)
                             "latest" -> tvLast.text = item.getDisplayLastChapterTitle()
                             "upCurSource" -> if (callBack.oldBookUrl == item.bookUrl) {
                                 ivChecked.visible()
@@ -167,8 +184,15 @@ class ChangeChapterSourceAdapter(
         searchBook ?: return
         val popupMenu = PopupMenu(context, view)
         popupMenu.inflate(R.menu.change_source_item)
+        popupMenu.menu.findItem(R.id.menu_pin_source)?.title = context.getString(
+            if (viewModel.isPinned(searchBook.origin)) R.string.unpin_from_top
+            else R.string.pin_to_top
+        )
         popupMenu.setOnMenuItemClickListener {
             when (it.itemId) {
+                R.id.menu_pin_source -> {
+                    callBack.togglePin(searchBook)
+                }
                 R.id.menu_top_source -> {
                     callBack.topSource(searchBook)
                 }
@@ -196,6 +220,7 @@ class ChangeChapterSourceAdapter(
         fun openToc(searchBook: SearchBook)
         fun topSource(searchBook: SearchBook)
         fun bottomSource(searchBook: SearchBook)
+        fun togglePin(searchBook: SearchBook)
         fun editSource(searchBook: SearchBook)
         fun disableSource(searchBook: SearchBook)
         fun deleteSource(searchBook: SearchBook)

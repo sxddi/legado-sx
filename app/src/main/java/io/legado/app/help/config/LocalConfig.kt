@@ -76,6 +76,11 @@ by appCtx.getSharedPreferences("local", Context.MODE_PRIVATE) {
         set(value) {
             edit { putLong(versionCodeKey, value) }
         }
+    var lastCheckUpdate: Long
+        get() = getLong("lastCheckUpdate", 0)
+        set(value) {
+            putLong("lastCheckUpdate", value)
+        }
 
     val isFirstOpenApp: Boolean
         get() {
@@ -115,6 +120,18 @@ by appCtx.getSharedPreferences("local", Context.MODE_PRIVATE) {
         get() = getBoolean("deleteBookOriginal")
         set(value) {
             putBoolean("deleteBookOriginal", value)
+        }
+
+    var deleteReadRecord: Boolean
+        get() = getBoolean("deleteReadRecord")
+        set(value) {
+            putBoolean("deleteReadRecord", value)
+        }
+
+    var deleteThought: Boolean
+        get() = getBoolean("deleteThought")
+        set(value) {
+            putBoolean("deleteThought", value)
         }
 
     var appCrash: Boolean

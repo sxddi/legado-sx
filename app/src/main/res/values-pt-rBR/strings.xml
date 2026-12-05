@@ -101,7 +101,7 @@
         \u3000\u3000 Este é um App de leitura de software livre, desenvolvido em Kotlin, você é bem-vindo a participar em projeto.
     </string>
     <string name="app_share_description">
-        Legado (YueDu 3.0) link de download：\n https://github.com/gedoor/legado/releases
+        Legado (YueDu 3.0) link de download：\n https://github.com/Jingshiro/legado/releases
     </string>
     <string name="version_name">Versão %s</string>
     <string name="pt_background_verification">Verificação em segundo plano</string>
@@ -671,6 +671,8 @@
     <string name="plus">Mais</string>
     <string name="system_typeface">Tamanho e tipo da fonte</string>
     <string name="delete_book_file">Excluir arquivo fonte</string>
+    <string name="delete_read_record">Também excluir registros de leitura</string>
+    <string name="delete_book_thought">Também excluir pensamentos</string>
     <string name="text_default">Padrão</string>
     <string name="default1">Padrão-1</string>
     <string name="default2">Padrão-2</string>
@@ -1145,6 +1147,10 @@
     <string name="export_book">导出书籍</string>
     <string name="export_book_notification_content">正在导出(%1$s),还有%2$d本待导出</string>
     <string name="export_md">导出(MD)</string>
+    <string name="export_txt">导出TXT</string>
+    <string name="export_uncached_title">部分章节未缓存</string>
+    <string name="cache_now">现在缓存</string>
+    <string name="export_later">稍后再看</string>
     <string name="change_source_delay">换源间隔</string>
     <string name="change_source_progress">" Resultado %1$d, progresso atual %2$d / %3$d: %4$s"</string>
     <string name="open_book_info_by_click_title">点击书名打开详情</string>

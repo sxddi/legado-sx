@@ -5,9 +5,12 @@ package io.legado.app.lib.cronet
 
 import androidx.annotation.Keep
 import io.legado.app.constant.AppLog
+import io.legado.app.constant.AppPattern
+import io.legado.app.help.config.AppConfig
 import io.legado.app.help.http.CookieManager.cookieJarHeader
 import io.legado.app.help.http.SSLHelper
 import io.legado.app.help.http.okHttpClient
+import io.legado.app.model.analyzeRule.AnalyzeUrl.Companion.customIp
 import io.legado.app.utils.DebugLog
 import io.legado.app.utils.externalCache
 import okhttp3.Headers
@@ -51,12 +54,6 @@ val cronetEngine: ExperimentalCronetEngine? by lazy {
 val options by lazy {
     val options = JSONObject()
 
-    //设置域名映射规则
-    //MAP hostname ip,MAP hostname ip
-//    val host = JSONObject()
-//    host.put("host_resolver_rules","")
-//    options.put("HostResolverRules", host)
-
     //启用DnsHttpsSvcb更容易迁移到http3
     val dnsSvcb = JSONObject()
     dnsSvcb.put("enable", true)
@@ -75,7 +72,7 @@ fun buildRequest(request: Request, callback: UrlRequest.Callback): UrlRequest? {
     val headers: Headers = request.headers
     val requestBody = request.body
     return cronetEngine?.newUrlRequestBuilder(
-        url,
+        customHost(url),
         callback,
         okHttpClient.dispatcher.executorService
     )?.apply {
@@ -100,11 +97,26 @@ fun buildRequest(request: Request, callback: UrlRequest.Callback): UrlRequest? {
             provider.use {
                 this.setUploadDataProvider(it, okHttpClient.dispatcher.executorService)
             }
-
         }
-
     }?.build()
+}
 
+private fun customHost(url: String): String {
+    val urlIp = customIp.remove(url)
+    if (AppConfig.hostMap.isEmpty() && urlIp == null) return url
+    val host = AppPattern.domainRegex.find(url)?.groupValues?.getOrNull(1) ?: return url
+    if (urlIp != null) return url.replaceFirst(host, urlIp)
+    val ip = when (val configIps = AppConfig.hostMap[host]) {
+        is String -> configIps.splitToSequence(',')
+            .firstOrNull { it.isNotBlank() }
+            ?.trim()
+        is List<*> -> configIps.firstOrNull()
+            ?.toString()
+            ?.takeIf { it.isNotBlank() }
+            ?.trim()
+        else -> null
+    } ?: return url
+    return url.replaceFirst(host, ip)
 }
 
 private fun disableCertificateVerify() {

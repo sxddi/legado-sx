@@ -7,19 +7,23 @@ import android.os.Bundle
 import android.view.Gravity
 import android.view.View
 import android.view.WindowManager
+import android.widget.EditText
 import androidx.annotation.LayoutRes
 import androidx.fragment.app.DialogFragment
 import androidx.fragment.app.FragmentManager
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.lifecycleScope
+import com.google.android.material.textfield.TextInputLayout
 import io.legado.app.R
 import io.legado.app.constant.AppLog
 import io.legado.app.help.config.AppConfig
 import io.legado.app.help.coroutine.Coroutine
 import io.legado.app.lib.theme.ThemeStore
+import io.legado.app.lib.theme.filletBackground
 import io.legado.app.utils.dpToPx
 import io.legado.app.utils.setBackgroundKeepPadding
+import io.legado.app.lib.theme.bottomSheetBackground
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlin.coroutines.CoroutineContext
@@ -64,6 +68,16 @@ abstract class BaseDialogFragment(
                     }
                 }
             })
+        } else {
+            dialog?.window?.setBackgroundDrawable(requireContext().filletBackground)
+            lifecycle.addObserver(LifecycleEventObserver { _, event ->
+                if (event == Lifecycle.Event.ON_START) {
+                    if (dialog?.window?.attributes?.gravity == Gravity.BOTTOM) {
+                        dialog?.window?.setBackgroundDrawable(requireContext().bottomSheetBackground)
+                        view?.background = requireContext().bottomSheetBackground
+                    }
+                }
+            })
         }
     }
 
@@ -81,7 +95,7 @@ abstract class BaseDialogFragment(
             view.findViewById<View>(R.id.vw_bg)?.setOnClickListener(null)
             view.setOnClickListener { dismiss() }
         } else if (!AppConfig.isEInkMode) {
-            view.setBackgroundColor(ThemeStore.backgroundColor())
+            view.background = requireContext().filletBackground
         }
         onFragmentCreated(view, savedInstanceState)
         observeLiveBus()
@@ -111,5 +125,13 @@ abstract class BaseDialogFragment(
     ) = Coroutine.async(scope, context) { block() }
 
     open fun observeLiveBus() {
+    }
+
+    fun findParentTextInputLayout(view: View): TextInputLayout? {
+        var parent = view.parent
+        while (parent != null && parent !is TextInputLayout) {
+            parent = parent.parent
+        }
+        return parent
     }
 }

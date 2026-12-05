@@ -18,6 +18,7 @@ import androidx.recyclerview.widget.RecyclerView
 import io.legado.app.R
 import io.legado.app.base.BaseDialogFragment
 import io.legado.app.constant.AppLog
+import io.legado.app.constant.AppPattern
 import io.legado.app.constant.EventBus
 import io.legado.app.data.appDb
 import io.legado.app.data.entities.Book
@@ -25,6 +26,7 @@ import io.legado.app.data.entities.BookChapter
 import io.legado.app.data.entities.BookSource
 import io.legado.app.data.entities.SearchBook
 import io.legado.app.databinding.DialogBookChangeSourceBinding
+import io.legado.app.help.book.isWebFile
 import io.legado.app.help.config.AppConfig
 import io.legado.app.lib.dialogs.alert
 import io.legado.app.lib.theme.elevation
@@ -42,10 +44,14 @@ import io.legado.app.utils.dpToPx
 import io.legado.app.utils.getCompatDrawable
 import io.legado.app.utils.observeEvent
 import io.legado.app.utils.setLayout
+import io.legado.app.utils.splitNotBlank
+import io.legado.app.utils.toastOnUi
 import io.legado.app.utils.startActivity
 import io.legado.app.utils.transaction
 import io.legado.app.utils.viewbindingdelegate.viewBinding
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Dispatchers.IO
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.drop
@@ -68,6 +74,8 @@ class ChangeBookSourceDialog() : BaseDialogFragment(R.layout.dialog_book_change_
 
     private val binding by viewBinding(DialogBookChangeSourceBinding::bind)
     private val groups = linkedSetOf<String>()
+    private var groupCountMap = emptyMap<String, Int>()
+    private val groupTitleMap = HashMap<String, String>()
     private val callBack: CallBack? get() = activity as? CallBack
     private val viewModel: ChangeBookSourceViewModel by viewModels()
     private val waitDialog by lazy { WaitDialog(requireContext()) }
@@ -257,11 +265,21 @@ class ChangeBookSourceDialog() : BaseDialogFragment(R.layout.dialog_book_change_
             }
         }
 
-        lifecycleScope.launch {
-            appDb.bookSourceDao.flowEnabledGroups().conflate().collect {
-                groups.clear()
-                groups.addAll(it)
-                upGroupMenu()
+        lifecycleScope.launch(IO) {
+            appDb.bookSourceDao.flowEnabledGroups().conflate().collect { list ->
+                val countMap = HashMap<String, Int>()
+                appDb.bookSourceDao.allEnabledPart.forEach { part ->
+                    part.bookSourceGroup?.splitNotBlank(AppPattern.splitGroupRegex)
+                        ?.forEach { g ->
+                            countMap[g] = (countMap[g] ?: 0) + 1
+                        }
+                }
+                withContext(Dispatchers.Main) {
+                    groups.clear()
+                    groups.addAll(list)
+                    groupCountMap = countMap
+                    upGroupMenu()
+                }
             }
         }
     }
@@ -302,7 +320,8 @@ class ChangeBookSourceDialog() : BaseDialogFragment(R.layout.dialog_book_change_
                 if (item.title.toString() == getString(R.string.all_source)) {
                     AppConfig.searchGroup = ""
                 } else {
-                    AppConfig.searchGroup = item.title.toString()
+                    AppConfig.searchGroup =
+                        groupTitleMap[item.title.toString()] ?: item.title.toString()
                 }
                 upGroupMenuName()
                 lifecycleScope.launch(IO) {
@@ -326,7 +345,22 @@ class ChangeBookSourceDialog() : BaseDialogFragment(R.layout.dialog_book_change_
         }
     }
 
+    /**
+     * 收藏置顶的源如果本次没搜到会显示占位条目，点击时单独搜索该源获取真实结果
+     */
+    private fun openPinnedPlaceholder(searchBook: SearchBook): Boolean {
+        if (searchBook.bookUrl.startsWith("pinned://")) {
+            requireContext().toastOnUi(
+                getString(R.string.change_source_pin_loading, searchBook.originName)
+            )
+            viewModel.startSearch(searchBook.origin)
+            return true
+        }
+        return false
+    }
+
     override fun changeTo(searchBook: SearchBook) {
+        if (openPinnedPlaceholder(searchBook)) return
         val oldBookType = callBack?.oldBook?.type ?: 0
         if (searchBook.sameBookTypeLocal(oldBookType)) {
             changeSource(searchBook) {
@@ -356,6 +390,10 @@ class ChangeBookSourceDialog() : BaseDialogFragment(R.layout.dialog_book_change_
 
     override fun bottomSource(searchBook: SearchBook) {
         viewModel.bottomSource(searchBook)
+    }
+
+    override fun togglePin(searchBook: SearchBook) {
+        viewModel.togglePin(searchBook)
     }
 
     override fun editSource(searchBook: SearchBook) {
@@ -389,6 +427,17 @@ class ChangeBookSourceDialog() : BaseDialogFragment(R.layout.dialog_book_change_
         waitDialog.setText(R.string.load_toc)
         waitDialog.show()
         val book = viewModel.bookMap[searchBook.primaryStr()] ?: searchBook.toBook()
+        if (book.isWebFile) { //文件类书源不解析目录
+            val source = appDb.bookSourceDao.getBookSource(book.origin)
+            if (source == null) {
+                AppLog.put("书源不存在", null, true)
+                return
+            }
+            waitDialog.dismiss()
+            callBack?.changeTo(source, book, emptyList())
+            onSuccess?.invoke()
+            return
+        }
         val coroutine = viewModel.getToc(book, { toc, source ->
             waitDialog.dismiss()
             callBack?.changeTo(source, book, toc)
@@ -412,8 +461,19 @@ class ChangeBookSourceDialog() : BaseDialogFragment(R.layout.dialog_book_change_
                 menu.removeGroup(R.id.source_group)
                 val allItem = menu.add(R.id.source_group, Menu.NONE, Menu.NONE, R.string.all_source)
                 var hasSelectedGroup = false
-                groups.forEach { group ->
-                    menu.add(R.id.source_group, Menu.NONE, Menu.NONE, group)?.let {
+                // 当前选中的分组排在最前，方便快速切换
+                val ordered = buildList {
+                    if (selectedGroup.isNotBlank() && groups.contains(selectedGroup)) {
+                        add(selectedGroup)
+                    }
+                    addAll(groups.filterNot { it == selectedGroup })
+                }
+                groupTitleMap.clear()
+                ordered.forEach { group ->
+                    val count = groupCountMap[group] ?: 0
+                    val menuTitle = if (count > 0) "$group ($count)" else group
+                    groupTitleMap[menuTitle] = group
+                    menu.add(R.id.source_group, Menu.NONE, Menu.NONE, menuTitle)?.let {
                         if (group == selectedGroup) {
                             it.isChecked = true
                             hasSelectedGroup = true

@@ -11,6 +11,7 @@ import android.view.MenuItem
 import android.view.View
 import android.widget.SeekBar
 import androidx.core.view.MenuProvider
+import androidx.lifecycle.lifecycleScope
 import androidx.preference.Preference
 import io.legado.app.R
 import io.legado.app.base.AppContextWrapper
@@ -22,11 +23,15 @@ import io.legado.app.databinding.DialogImageBlurringBinding
 import io.legado.app.help.LauncherIconHelp
 import io.legado.app.help.config.AppConfig
 import io.legado.app.help.config.ThemeConfig
+import io.legado.app.help.http.addHeaders
+import io.legado.app.help.http.newCallResponse
+import io.legado.app.help.http.okHttpClient
 import io.legado.app.lib.dialogs.alert
 import io.legado.app.lib.dialogs.selector
 import io.legado.app.lib.prefs.ColorPreference
 import io.legado.app.lib.prefs.fragment.PreferenceFragment
 import io.legado.app.lib.theme.primaryColor
+import io.legado.app.model.analyzeRule.AnalyzeUrl
 import io.legado.app.ui.file.HandleFileContract
 import io.legado.app.ui.widget.number.NumberPickerDialog
 import io.legado.app.ui.widget.seekbar.SeekBarChangeListener
@@ -46,6 +51,7 @@ import io.legado.app.utils.removePref
 import io.legado.app.utils.setEdgeEffectColor
 import io.legado.app.utils.startActivity
 import io.legado.app.utils.toastOnUi
+import kotlinx.coroutines.launch
 import splitties.init.appCtx
 import java.io.FileOutputStream
 
@@ -57,6 +63,10 @@ class ThemeConfigFragment : PreferenceFragment(),
 
     private val requestCodeBgLight = 121
     private val requestCodeBgDark = 122
+    private val requestCodeBottomIconBookshelf = 131
+    private val requestCodeBottomIconExplore = 132
+    private val requestCodeBottomIconRss = 133
+    private val requestCodeBottomIconMy = 134
     private val selectImage = registerForActivityResult(HandleFileContract()) {
         it.uri?.let { uri ->
             when (it.requestCode) {
@@ -66,6 +76,19 @@ class ThemeConfigFragment : PreferenceFragment(),
 
                 requestCodeBgDark -> setBgFromUri(uri, PreferKey.bgImageN) {
                     upTheme(true)
+                }
+
+                requestCodeBottomIconBookshelf,
+                requestCodeBottomIconExplore,
+                requestCodeBottomIconRss,
+                requestCodeBottomIconMy -> {
+                    val prefKey = when (it.requestCode) {
+                        requestCodeBottomIconBookshelf -> PreferKey.bottomIconBookshelf
+                        requestCodeBottomIconExplore -> PreferKey.bottomIconExplore
+                        requestCodeBottomIconRss -> PreferKey.bottomIconRss
+                        else -> PreferKey.bottomIconMy
+                    }
+                    setBottomIconFromUri(uri, prefKey)
                 }
             }
         }
@@ -80,6 +103,10 @@ class ThemeConfigFragment : PreferenceFragment(),
         upPreferenceSummary(PreferKey.bgImageN, getPrefString(PreferKey.bgImageN))
         upPreferenceSummary(PreferKey.barElevation, AppConfig.elevation.toString())
         upPreferenceSummary(PreferKey.fontScale)
+        upPreferenceSummary(PreferKey.bottomIconBookshelf, getPrefString(PreferKey.bottomIconBookshelf))
+        upPreferenceSummary(PreferKey.bottomIconExplore, getPrefString(PreferKey.bottomIconExplore))
+        upPreferenceSummary(PreferKey.bottomIconRss, getPrefString(PreferKey.bottomIconRss))
+        upPreferenceSummary(PreferKey.bottomIconMy, getPrefString(PreferKey.bottomIconMy))
         findPreference<ColorPreference>(PreferKey.cBackground)?.let {
             it.onSaveColor = { color ->
                 if (!ColorUtils.isColorLight(color)) {
@@ -107,6 +134,7 @@ class ThemeConfigFragment : PreferenceFragment(),
         activity?.setTitle(R.string.theme_setting)
         listView.setEdgeEffectColor(primaryColor)
         activity?.addMenuProvider(this, viewLifecycleOwner)
+        listView.post { setupCardBackgrounds() }
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -144,20 +172,35 @@ class ThemeConfigFragment : PreferenceFragment(),
             PreferKey.cPrimary,
             PreferKey.cAccent,
             PreferKey.cBackground,
-            PreferKey.cBBackground -> {
+            PreferKey.cBBackground,
+            PreferKey.cCardBg,
+            PreferKey.cardBgAlpha,
+            PreferKey.tNavBar-> {
                 upTheme(false)
             }
 
             PreferKey.cNPrimary,
             PreferKey.cNAccent,
             PreferKey.cNBackground,
-            PreferKey.cNBBackground -> {
+            PreferKey.cNBBackground,
+            PreferKey.cNCardBg,
+            PreferKey.cardBgNAlpha,
+            PreferKey.tNavBarN -> {
                 upTheme(true)
             }
 
             PreferKey.bgImage,
-            PreferKey.bgImageN -> {
+            PreferKey.bgImageN,
+            PreferKey.bottomIconBookshelf,
+            PreferKey.bottomIconExplore,
+            PreferKey.bottomIconRss,
+            PreferKey.bottomIconMy -> {
                 upPreferenceSummary(key, getPrefString(key))
+            }
+
+            PreferKey.readIterationTagColor,
+            PreferKey.readIterationTagColorNight -> {
+                postEvent(EventBus.UP_BOOKSHELF, "")
             }
         }
 
@@ -196,6 +239,10 @@ class ThemeConfigFragment : PreferenceFragment(),
 
             PreferKey.bgImage -> selectBgAction(false)
             PreferKey.bgImageN -> selectBgAction(true)
+            PreferKey.bottomIconBookshelf -> selectBottomIconAction(PreferKey.bottomIconBookshelf, requestCodeBottomIconBookshelf)
+            PreferKey.bottomIconExplore -> selectBottomIconAction(PreferKey.bottomIconExplore, requestCodeBottomIconExplore)
+            PreferKey.bottomIconRss -> selectBottomIconAction(PreferKey.bottomIconRss, requestCodeBottomIconRss)
+            PreferKey.bottomIconMy -> selectBottomIconAction(PreferKey.bottomIconMy, requestCodeBottomIconMy)
             "themeList" -> ThemeListDialog().show(childFragmentManager, "themeList")
             "saveDayTheme",
             "saveNightTheme" -> alertSaveTheme(key)
@@ -304,6 +351,7 @@ class ThemeConfigFragment : PreferenceFragment(),
     private fun upTheme(isNightTheme: Boolean) {
         if (AppConfig.isNightTheme == isNightTheme) {
             listView.post {
+                if (!isAdded) return@post
                 ThemeConfig.applyTheme(requireContext())
                 recreateActivities()
             }
@@ -337,12 +385,58 @@ class ThemeConfigFragment : PreferenceFragment(),
     }
 
     private fun setBgFromUri(uri: Uri, preferenceKey: String, success: () -> Unit) {
+        if (uri.scheme?.lowercase() in listOf("http", "https")) {
+            lifecycleScope.launch {
+                kotlin.runCatching {
+                    appCtx.toastOnUi("下载背景图片中...")
+                    val analyzeUrl = AnalyzeUrl(uri.toString())
+                    val url = analyzeUrl.urlNoQuery
+                    var file = requireContext().externalFiles
+                    val res = okHttpClient.newCallResponse(0) {
+                        addHeaders(analyzeUrl.headerMap)
+                        url(url)
+                    }
+                    val contentType = res.header("Content-Type") ?: "image/jpeg"
+                    val imageType = when {
+                        contentType.contains("png", ignoreCase = true) -> "png"
+                        contentType.contains("gif", ignoreCase = true) -> "gif"
+                        contentType.contains("webp", ignoreCase = true) -> "webp"
+                        else -> "jpg"
+                    }
+                    val suffix = if (url.contains(".9.png", true)) {
+                        ".9.png"
+                    } else {
+                        ".$imageType"
+                    }
+                    val fileName = MD5Utils.md5Encode(url) + suffix
+                    file = FileUtils.createFileIfNotExist(file, preferenceKey, fileName)
+                    res.body.byteStream().use { inputStream ->
+                        FileOutputStream(file).use { outputStream ->
+                            inputStream.copyTo(outputStream)
+                        }
+                    }
+                    putPrefString(preferenceKey, file.absolutePath)
+                    if (isAdded && context != null) {
+                        success()
+                    }
+                }.onSuccess {
+                    appCtx.toastOnUi("设定成功")
+                }.onFailure {
+                    appCtx.toastOnUi(it.localizedMessage)
+                }
+            }
+            return
+        }
         readUri(uri) { fileDoc, inputStream ->
             kotlin.runCatching {
                 var file = requireContext().externalFiles
-                val suffix = fileDoc.name.substringAfterLast(".")
+                val suffix = if (fileDoc.name.contains(".9.png", true)) {
+                    ".9.png"
+                } else {
+                    "." + fileDoc.name.substringAfterLast(".")
+                }
                 val fileName = uri.inputStream(requireContext()).getOrThrow().use {
-                    MD5Utils.md5Encode(it) + ".$suffix"
+                    MD5Utils.md5Encode(it) + suffix
                 }
                 file = FileUtils.createFileIfNotExist(file, preferenceKey, fileName)
                 FileOutputStream(file).use {
@@ -350,6 +444,49 @@ class ThemeConfigFragment : PreferenceFragment(),
                 }
                 putPrefString(preferenceKey, file.absolutePath)
                 success()
+            }.onFailure {
+                appCtx.toastOnUi(it.localizedMessage)
+            }
+        }
+    }
+
+    private fun selectBottomIconAction(preferenceKey: String, requestCode: Int) {
+        val actions = arrayListOf(getString(R.string.select_image))
+        if (!getPrefString(preferenceKey).isNullOrEmpty()) {
+            actions.add(getString(R.string.delete))
+        }
+        context?.selector(items = actions) { _, i ->
+            when (i) {
+                0 -> {
+                    selectImage.launch {
+                        this.requestCode = requestCode
+                        mode = HandleFileContract.IMAGE
+                    }
+                }
+                1 -> {
+                    removePref(preferenceKey)
+                    upPreferenceSummary(preferenceKey, null)
+                    recreateActivities()
+                }
+            }
+        }
+    }
+
+    private fun setBottomIconFromUri(uri: Uri, preferenceKey: String) {
+        readUri(uri) { fileDoc, inputStream ->
+            kotlin.runCatching {
+                var file = requireContext().externalFiles
+                val suffix = "." + fileDoc.name.substringAfterLast(".")
+                val fileName = uri.inputStream(requireContext()).getOrThrow().use {
+                    MD5Utils.md5Encode(it) + suffix
+                }
+                file = FileUtils.createFileIfNotExist(file, "bottomIcons", fileName)
+                FileOutputStream(file).use {
+                    inputStream.copyTo(it)
+                }
+                putPrefString(preferenceKey, file.absolutePath)
+                upPreferenceSummary(preferenceKey, file.absolutePath)
+                recreateActivities()
             }.onFailure {
                 appCtx.toastOnUi(it.localizedMessage)
             }

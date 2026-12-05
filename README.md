@@ -1,113 +1,56 @@
-# 这是开源阅读原版的最后一个版本
-这里做一个备份和补档
-
-# [English](English.md) [中文](README.md)
-
-[![icon_android](https://github.com/gedoor/gedoor.github.io/blob/master/static/img/legado/icon_android.png)](https://play.google.com/store/apps/details?id=io.legado.play.release)
-<a href="https://jb.gg/OpenSourceSupport" target="_blank">
-<img width="24" height="24" src="https://resources.jetbrains.com/storage/products/company/brand/logos/jb_beam.svg?_gl=1*135yekd*_ga*OTY4Mjg4NDYzLjE2Mzk0NTE3MzQ.*_ga_9J976DJZ68*MTY2OTE2MzM5Ny4xMy4wLjE2NjkxNjMzOTcuNjAuMC4w&_ga=2.257292110.451256242.1669085120-968288463.1639451734" alt="idea"/>
-</a>
-
 <div align="center">
-<img width="125" height="125" src="https://github.com/gedoor/legado/raw/master/app/src/main/res/mipmap-xxxhdpi/ic_launcher.png" alt="legado"/>  
-  
-Legado / 开源阅读
+<img width="125" height="125" src="app/src/main/res/drawable/iconnew.png" alt="legado"/>
 <br>
-<a href="https://gedoor.github.io" target="_blank">gedoor.github.io</a> / <a href="https://www.legado.top/" target="_blank">legado.top</a>
+阅读 - 自用增强分支
 <br>
-Legado is a free and open source novel reader for Android.
+<a href="https://github.com/Jingshiro/legado" target="_blank">项目地址</a>
 </div>
 
-[![](https://img.shields.io/badge/-Contents:-696969.svg)](#contents) [![](https://img.shields.io/badge/-Function-F5F5F5.svg)](#Function-主要功能-) [![](https://img.shields.io/badge/-Community-F5F5F5.svg)](#Community-交流社区-) [![](https://img.shields.io/badge/-API-F5F5F5.svg)](#API-) [![](https://img.shields.io/badge/-Other-F5F5F5.svg)](#Other-其他-) [![](https://img.shields.io/badge/-Grateful-F5F5F5.svg)](#Grateful-感谢-) [![](https://img.shields.io/badge/-Interface-F5F5F5.svg)](#Interface-界面-)
 
->新用户？
->
->软件不提供内容，需要您自己手动添加，例如导入书源等。
->看看 [官方帮助文档](https://www.yuque.com/legado/wiki)，也许里面就有你要的答案。
+> **分支说明**：`master` 为上游基线；`legado-Nbx` 是在其上的个人自用增强分支，改动清单见 [NBX_CHANGES.md](NBX_CHANGES.md)，预构建 APK 位于 `apk/` 目录。
 
-# Function-主要功能 [![](https://img.shields.io/badge/-Function-F5F5F5.svg)](#Function-主要功能-)
-[English](English.md)
+---
 
-<details><summary>中文</summary>
-1.自定义书源，自己设置规则，抓取网页数据，规则简单易懂，软件内有规则说明。<br>
-2.列表书架，网格书架自由切换。<br>
-3.书源规则支持搜索及发现，所有找书看书功能全部自定义，找书更方便。<br>
-4.订阅内容,可以订阅想看的任何内容,看你想看<br>
-5.支持替换净化，去除广告替换内容很方便。<br>
-6.支持本地TXT、EPUB阅读，手动浏览，智能扫描。<br>
-7.支持高度自定义阅读界面，切换字体、颜色、背景、行距、段距、加粗、简繁转换等。<br>
-8.支持多种翻页模式，覆盖、仿真、滑动、滚动等。<br>
-9.软件开源，持续优化，无广告。
-</details>
+##  重要声明
 
-<a href="#readme">
-    <img src="https://img.shields.io/badge/-返回顶部-orange.svg" alt="#" align="right">
-</a>
+**这是一个开发者自己用的阅读器。** 不是产品，不是服务，不承诺任何事，不对任何人的任何体验负责。
 
-# Community-交流社区 [![](https://img.shields.io/badge/-Community-F5F5F5.svg)](#Community-交流社区-)
+**本应用不提供任何书籍资源。** 它只是一个阅读器，就像一把菜刀不会自己做饭一样。你拿它做什么是你的事，后果自负。强烈建议阅读正版内容。
 
-#### Telegram
-[![Telegram-group](https://img.shields.io/badge/Telegram-%E7%BE%A4%E7%BB%84-blue)](https://t.me/yueduguanfang) [![Telegram-channel](https://img.shields.io/badge/Telegram-%E9%A2%91%E9%81%93-blue)](https://t.me/legado_channels)
+本项目基于 [Luoyacheng/legado](https://github.com/luoyacheng/legado)（阅读 Sigma）二次开发，继承自 [gedoor/legado](https://github.com/gedoor/legado)。没有前辈们的肩膀，我连站的地方都没有。
 
-#### Discord
-[![Discord](https://img.shields.io/discord/560731361414086666?color=%235865f2&label=Discord)](https://discord.gg/VtUfRyzRXn)
+---
 
-#### Other
-https://www.yuque.com/legado/wiki/community
+## 这是什么
 
-<a href="#readme">
-    <img src="https://img.shields.io/badge/-返回顶部-orange.svg" alt="#" align="right">
-</a>
+一个**高自由度阅读器**的魔改自用分支。
 
-# API [![](https://img.shields.io/badge/-API-F5F5F5.svg)](#API-)
-* 阅读3.0 提供了2种方式的API：`Web方式`和`Content Provider方式`。您可以在[这里](api.md)根据需要自行调用。 
-* 可通过url唤起阅读进行一键导入,url格式: legado://import/{path}?src={url}
-* path类型: bookSource,rssSource,replaceRule,textTocRule,httpTTS,theme,readConfig,dictRule,[addToBookshelf](/app/src/main/java/io/legado/app/ui/association/AddToBookshelfDialog.kt)
-* path类型解释: 书源,订阅源,替换规则,本地txt小说目录规则,在线朗读引擎,主题,阅读排版,添加到书架
+### 已经实现的妄想
 
-<a href="#readme">
-    <img src="https://img.shields.io/badge/-返回顶部-orange.svg" alt="#" align="right">
-</a>
+- **📊 阅读记录** — 记录你每天的阅读数据。支持统计和导出，接入了这个[可视化项目](https://github.com/Jingshiro/LegadoRecord)可以把数据画成图表，让你直观地感受到自己有多能看。
+- **🤖 AI 助手** — 接了大模型，能聊天、能调工具、能查书架甚至能帮你做笔记。不想翻书的时候可以直接问它。
+- **💡 想法批注** — 长按文字写下想法，生成分享卡片。支持笔记想法一键导出到 Obsidian。读完一本书，你的笔记也整理好了。
+- **🧾 阅读书票** — 在书籍首页和尾部显示一张小票，记录评分和阅读时长。没什么用，但可以给你一点仪式感。
+- **☁️ WebDAV 增强** — 云端备份支持直接在本地删除、重命名，不用再去网页端折腾。
+- **📚 读完/刷书标签** — 给书打上「读完」「N刷」的标记，书架上一眼就能看到。也是个没有什么实际用途纯为了仪式感的功能。
+- **🎨 主题导出** — 一键导出全部主题设置，方便分享或者迁移。调了三天的主题终于不会丢了。
+- **🌐 Web API 扩展** — 新增了一些方便你的Agent调用的接口，这下可以让你的Openclaw/hermes agent/claude code管理你的书架了。
+- **✨ UI 优化** — 全面（真的吗？）采用 Material Design 3。好不好看见仁见智，我只能照顾我自己的审美。
 
-# Other-其他 [![](https://img.shields.io/badge/-Other-F5F5F5.svg)](#Other-其他-)
-##### 免责声明
-https://gedoor.github.io/Disclaimer
+---
 
-##### 阅读3.0
-* [书源规则](https://mgz0227.github.io/The-tutorial-of-Legado/)
-* [更新日志](/app/src/main/assets/updateLog.md)
-* [帮助文档](/app/src/main/assets/web/help/md/appHelp.md)
-* [web端书架](https://github.com/gedoor/legado_web_bookshelf)
-* [web端源编辑](https://github.com/gedoor/legado_web_source_editor)
+## 开源许可
 
-<a href="#readme">
-    <img src="https://img.shields.io/badge/-返回顶部-orange.svg" alt="#" align="right">
-</a>
+[GPL-3.0](https://www.gnu.org/licenses/gpl-3.0.html)
 
-# Grateful-感谢 [![](https://img.shields.io/badge/-Grateful-F5F5F5.svg)](#Grateful-感谢-)
-> * org.jsoup:jsoup
-> * cn.wanghaomiao:JsoupXpath
-> * com.jayway.jsonpath:json-path
-> * com.github.gedoor:rhino-android
-> * com.squareup.okhttp3:okhttp
-> * com.github.bumptech.glide:glide
-> * org.nanohttpd:nanohttpd
-> * org.nanohttpd:nanohttpd-websocket
-> * cn.bingoogolapple:bga-qrcode-zxing
-> * com.jaredrummler:colorpicker
-> * org.apache.commons:commons-text
-> * io.noties.markwon:core
-> * io.noties.markwon:image-glide
-> * com.hankcs:hanlp
-> * com.positiondev.epublib:epublib-core
-<a href="#readme">
-    <img src="https://img.shields.io/badge/-返回顶部-orange.svg" alt="#" align="right">
-</a>
+简单说：你可以随便用、改、分发，但改完也得开源，而且必须保留原版权声明。别想着闭源卖钱，法律不允许，良心也不允许（如果你有的话）。
 
-# Interface-界面 [![](https://img.shields.io/badge/-Interface-F5F5F5.svg)](#Interface-界面-)
-<img src="https://github.com/gedoor/gedoor.github.io/blob/master/static/img/legado/%E9%98%85%E8%AF%BB%E7%AE%80%E4%BB%8B1.jpg" width="270"><img src="https://github.com/gedoor/gedoor.github.io/blob/master/static/img/legado/%E9%98%85%E8%AF%BB%E7%AE%80%E4%BB%8B2.jpg" width="270"><img src="https://github.com/gedoor/gedoor.github.io/blob/master/static/img/legado/%E9%98%85%E8%AF%BB%E7%AE%80%E4%BB%8B3.jpg" width="270">
-<img src="https://github.com/gedoor/gedoor.github.io/blob/master/static/img/legado/%E9%98%85%E8%AF%BB%E7%AE%80%E4%BB%8B4.jpg" width="270"><img src="https://github.com/gedoor/gedoor.github.io/blob/master/static/img/legado/%E9%98%85%E8%AF%BB%E7%AE%80%E4%BB%8B5.jpg" width="270"><img src="https://github.com/gedoor/gedoor.github.io/blob/master/static/img/legado/%E9%98%85%E8%AF%BB%E7%AE%80%E4%BB%8B6.jpg" width="270">
+---
 
-<a href="#readme">
-    <img src="https://img.shields.io/badge/-返回顶部-orange.svg" alt="#" align="right">
-</a>
+## 感谢
+
+这些库撑起了整个项目，向它们的作者致敬：
+
+> jsoup · JsoupXpath · json-path · rhino-android · okhttp · glide · nanohttpd · bga-qrcode-zxing · colorpicker · commons-text · markwon · hanlp · epublib-core · LyricViewX · rosemoe:editor
+
+以及所有被我抄过代码的开源项目。你们是真正的英雄。

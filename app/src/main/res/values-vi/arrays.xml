@@ -6,6 +6,7 @@
         <item>Âm thanh</item>
         <item>Hình ảnh</item>
         <item>Tập tin</item>
+        <item>Video</item>
     </string-array>
 	<string-array name="screen_direction_title">
 		<item>@string/screen_unspecified</item>
@@ -13,6 +14,7 @@
 		<item>@string/screen_landscape</item>
 		<item>@string/screen_sensor</item>
 		<item>@string/screen_portrait_reversed</item>
+        <item>@string/screen_landscape_reversed</item>
 	</string-array>
     <string-array name="group_style">
         <item>Thẻ</item>

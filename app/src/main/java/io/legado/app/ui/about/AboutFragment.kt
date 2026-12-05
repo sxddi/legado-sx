@@ -7,8 +7,8 @@ import android.view.View
 import androidx.annotation.StringRes
 import androidx.lifecycle.lifecycleScope
 import androidx.preference.Preference
-import androidx.preference.PreferenceFragmentCompat
 import io.legado.app.R
+import io.legado.app.lib.prefs.fragment.PreferenceFragment
 import io.legado.app.constant.AppConst.appInfo
 import io.legado.app.constant.AppLog
 import io.legado.app.help.CrashHandler
@@ -36,7 +36,7 @@ import kotlinx.coroutines.delay
 import splitties.init.appCtx
 import java.io.File
 
-class AboutFragment : PreferenceFragmentCompat() {
+class AboutFragment : PreferenceFragment() {
 
     private val waitDialog by lazy {
         WaitDialog(requireContext())
@@ -44,13 +44,12 @@ class AboutFragment : PreferenceFragmentCompat() {
 
     override fun onCreatePreferences(savedInstanceState: Bundle?, rootKey: String?) {
         addPreferencesFromResource(R.xml.about)
-        findPreference<Preference>("update_log")?.summary =
-            "${getString(R.string.version)} ${appInfo.versionName}"
     }
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
         listView.overScrollMode = View.OVER_SCROLL_NEVER
+        listView.post { setupCardBackgrounds() }
     }
 
     override fun onPreferenceTreeClick(preference: Preference): Boolean {
@@ -88,7 +87,7 @@ class AboutFragment : PreferenceFragmentCompat() {
      */
     private fun checkUpdate() {
         waitDialog.show()
-        AppUpdate.gitHubUpdate?.run {
+        AppUpdate.giteeUpdate.run {
             check(lifecycleScope)
                 .onSuccess {
                     showDialogFragment(
@@ -99,7 +98,7 @@ class AboutFragment : PreferenceFragmentCompat() {
                 }.onFinally {
                     waitDialog.dismiss()
                 }
-        }
+        } ?: waitDialog.dismiss()
     }
 
 

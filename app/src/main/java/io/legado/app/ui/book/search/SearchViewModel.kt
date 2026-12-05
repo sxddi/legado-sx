@@ -70,6 +70,8 @@ class SearchViewModel(application: Application) : BaseViewModel(application) {
                         keys.add("${it.name}-${it.author}")
                         keys.add(it.name)
                         keys.add(it.bookUrl)
+                        // 来源维度键：同名书来自不同来源时不算“已在书架”，允许多来源同存
+                        keys.add("${it.origin}-${it.name}-${it.author}")
                     }
                 keys
             }.catch {
@@ -88,8 +90,10 @@ class SearchViewModel(application: Application) : BaseViewModel(application) {
         val name = book.name
         val author = book.author
         val bookUrl = book.bookUrl
-        val key = if (author.isNotBlank()) "$name-$author" else name
-        return bookshelf.contains(key) || bookshelf.contains(bookUrl)
+        val originKey = "${book.origin}-$name-$author"
+        // bookUrl 命中 = 同一本书；来源键命中 = 同源同名书；
+        // 仅同名但来源不同时不标记，允许本地书与多来源在线书共存
+        return bookshelf.contains(bookUrl) || bookshelf.contains(originKey)
     }
 
     /**

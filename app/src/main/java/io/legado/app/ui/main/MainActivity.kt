@@ -2,6 +2,8 @@
 
 package io.legado.app.ui.main
 
+import android.content.res.Configuration
+import android.graphics.drawable.BitmapDrawable
 import android.os.Bundle
 import android.text.format.DateUtils
 import android.view.MenuItem
@@ -31,10 +33,12 @@ import io.legado.app.help.config.LocalConfig
 import io.legado.app.help.coroutine.Coroutine
 import io.legado.app.help.storage.Backup
 import io.legado.app.lib.dialogs.alert
-import io.legado.app.lib.theme.elevation
 import io.legado.app.lib.theme.primaryColor
 import io.legado.app.service.BaseReadAloudService
 import io.legado.app.ui.about.CrashLogsDialog
+import io.legado.app.ui.association.ImportBookSourceDialog
+import io.legado.app.ui.association.ImportReplaceRuleDialog
+import io.legado.app.ui.association.ImportRssSourceDialog
 import io.legado.app.ui.main.bookshelf.BaseBookshelfFragment
 import io.legado.app.ui.main.bookshelf.style1.BookshelfFragment1
 import io.legado.app.ui.main.bookshelf.style2.BookshelfFragment2
@@ -43,6 +47,8 @@ import io.legado.app.ui.main.my.MyFragment
 import io.legado.app.ui.main.rss.RssFragment
 import io.legado.app.ui.widget.dialog.TextDialog
 import io.legado.app.ui.widget.text.BadgeView
+import io.legado.app.utils.BitmapUtils
+import io.legado.app.utils.getPrefString
 import io.legado.app.utils.isCreated
 import io.legado.app.utils.navigationBarHeight
 import io.legado.app.utils.observeEvent
@@ -57,6 +63,9 @@ import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import splitties.views.bottomPadding
 import kotlin.coroutines.resume
+import io.legado.app.help.update.AppUpdate
+import io.legado.app.ui.about.UpdateDialog
+import kotlin.time.Duration.Companion.hours
 
 /**
  * 主界面
@@ -64,7 +73,8 @@ import kotlin.coroutines.resume
 @Suppress("PrivatePropertyName")
 class MainActivity : VMBaseActivity<ActivityMainBinding, MainViewModel>(),
     BottomNavigationView.OnNavigationItemSelectedListener,
-    BottomNavigationView.OnNavigationItemReselectedListener {
+    BottomNavigationView.OnNavigationItemReselectedListener,
+    MainViewModel.CallBack {
 
     override val binding by viewBinding(ActivityMainBinding::inflate)
     override val viewModel by viewModels<MainViewModel>()
@@ -81,11 +91,13 @@ class MainActivity : VMBaseActivity<ActivityMainBinding, MainViewModel>(),
     private val fragmentMap = hashMapOf<Int, Fragment>()
     private var bottomMenuCount = 4
     private val EXIT_INTERVAL = 2000L
+    private val KEY_PAGE_POSITION = "mainPagePosition"
     private val realPositions = arrayOf(idBookshelf, idExplore, idRss, idMy)
     private val adapter by lazy {
         TabFragmentPageAdapter(supportFragmentManager)
     }
     private var onUpBooksBadgeView: BadgeView? = null
+    private var lastNightMode: Boolean? = null
 
     override fun onActivityCreated(savedInstanceState: Bundle?) {
         upBottomMenu()
@@ -112,6 +124,12 @@ class MainActivity : VMBaseActivity<ActivityMainBinding, MainViewModel>(),
                 }
             }
         }
+        savedInstanceState?.getInt(KEY_PAGE_POSITION, 0)?.let {
+            if (it in 0 until bottomMenuCount) {
+                binding.viewPagerMain.setCurrentItem(it, false)
+            }
+        }
+        lastNightMode = isNightConfiguration()
     }
 
     override fun onPostCreate(savedInstanceState: Bundle?) {
@@ -126,10 +144,16 @@ class MainActivity : VMBaseActivity<ActivityMainBinding, MainViewModel>(),
             notifyAppCrash()
             //备份同步
             backupSync()
+            //设置回调
+            viewModel.setActivityCallback(this@MainActivity)
+            //自动更新书源
+            binding.viewPagerMain.postDelayed(1000) {
+                viewModel.ruleSubsUp()
+            }
             //自动更新书籍
             val isAutoRefreshedBook = savedInstanceState?.getBoolean("isAutoRefreshedBook") ?: false
             if (AppConfig.autoRefreshBook && !isAutoRefreshedBook) {
-                binding.viewPagerMain.postDelayed(1000) {
+                binding.viewPagerMain.postDelayed(2000) {
                     viewModel.upAllBookToc()
                 }
             }
@@ -181,7 +205,6 @@ class MainActivity : VMBaseActivity<ActivityMainBinding, MainViewModel>(),
         viewPagerMain.offscreenPageLimit = 3
         viewPagerMain.adapter = adapter
         viewPagerMain.addOnPageChangeListener(PageChangeCallback())
-        bottomNavigationView.elevation = elevation
         bottomNavigationView.setOnNavigationItemSelectedListener(this@MainActivity)
         bottomNavigationView.setOnNavigationItemReselectedListener(this@MainActivity)
         if (AppConfig.isEInkMode) {
@@ -220,18 +243,22 @@ class MainActivity : VMBaseActivity<ActivityMainBinding, MainViewModel>(),
      */
     private suspend fun upVersion() = suspendCancellableCoroutine sc@{ block ->
         if (LocalConfig.versionCode == appInfo.versionCode) {
+            if (AppConfig.autoUpdateVariant) {
+                if (LocalConfig.lastCheckUpdate + 24.hours.inWholeMilliseconds < System.currentTimeMillis()) {
+                    AppUpdate.giteeUpdate.check(lifecycleScope)
+                        .onSuccess {
+                            showDialogFragment(
+                                UpdateDialog(it)
+                            )
+                        }
+                    LocalConfig.lastCheckUpdate = System.currentTimeMillis()
+                }
+            }
             block.resume(null)
             return@sc
         }
         LocalConfig.versionCode = appInfo.versionCode
-        if (LocalConfig.isFirstOpenApp) {
-            val help = String(assets.open("web/help/md/appHelp.md").readBytes())
-            val dialog = TextDialog(getString(R.string.help), help, TextDialog.Mode.MD)
-            dialog.setOnDismissListener {
-                block.resume(null)
-            }
-            showDialogFragment(dialog)
-        } else if (!BuildConfig.DEBUG) {
+        if (!BuildConfig.DEBUG) {
             val log = String(assets.open("updateLog.md").readBytes())
             val dialog = TextDialog(getString(R.string.update_log), log, TextDialog.Mode.MD)
             dialog.setOnDismissListener {
@@ -310,6 +337,7 @@ class MainActivity : VMBaseActivity<ActivityMainBinding, MainViewModel>(),
         if (AppConfig.autoRefreshBook) {
             outState.putBoolean("isAutoRefreshedBook", true)
         }
+        outState.putInt(KEY_PAGE_POSITION, pagePosition)
     }
 
     override fun onDestroy() {
@@ -320,6 +348,38 @@ class MainActivity : VMBaseActivity<ActivityMainBinding, MainViewModel>(),
         if (!BuildConfig.DEBUG) {
             Backup.autoBack(this)
         }
+    }
+
+    private fun isNightConfiguration(): Boolean =
+        (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
+
+    /**
+     * 日夜模式切换后校准界面
+     *
+     * MainActivity 声明了 uiMode 的 configChanges，系统不会重建 Activity，
+     * 但 Fragment 会保留旧主题下 inflate 的 View（订阅、我的页面表现最明显），
+     * 因此这里主动重建一次；在别的界面切主题、返回时事件可能已错过，onResume 再兜一次。
+     */
+    private fun syncThemeIfNeeded() {
+        val night = isNightConfiguration()
+        val last = lastNightMode ?: run {
+            lastNightMode = night
+            return
+        }
+        if (night != last) {
+            lastNightMode = night
+            recreate()
+        }
+    }
+
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        syncThemeIfNeeded()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        syncThemeIfNeeded()
     }
 
     /**
@@ -380,6 +440,28 @@ class MainActivity : VMBaseActivity<ActivityMainBinding, MainViewModel>(),
         realPositions[index] = idMy
         bottomMenuCount = index + 1
         adapter.notifyDataSetChanged()
+        applyBottomIcons()
+    }
+
+    private fun applyBottomIcons() {
+        val iconSize = (24 * resources.displayMetrics.density).toInt()
+        val iconMap = mapOf(
+            R.id.menu_bookshelf to PreferKey.bottomIconBookshelf,
+            R.id.menu_discovery to PreferKey.bottomIconExplore,
+            R.id.menu_rss to PreferKey.bottomIconRss,
+            R.id.menu_my_config to PreferKey.bottomIconMy
+        )
+        binding.bottomNavigationView.menu.let { menu ->
+            iconMap.forEach { (itemId, prefKey) ->
+                val path = getPrefString(prefKey)
+                if (!path.isNullOrEmpty()) {
+                    val bitmap = BitmapUtils.decodeBitmap(path, iconSize, iconSize)
+                    if (bitmap != null) {
+                        menu.findItem(itemId)?.icon = BitmapDrawable(resources, bitmap)
+                    }
+                }
+            }
+        }
     }
 
     private fun upHomePage() {
@@ -461,6 +543,20 @@ class MainActivity : VMBaseActivity<ActivityMainBinding, MainViewModel>(),
             return fragment
         }
 
+    }
+
+    override fun openImportUi(type:Int, source: String) {
+        when (type) {
+            0 -> showDialogFragment(
+                ImportBookSourceDialog(source)
+            )
+            1 -> showDialogFragment(
+                ImportRssSourceDialog(source)
+            )
+            2 -> showDialogFragment(
+                ImportReplaceRuleDialog(source)
+            )
+        }
     }
 
 }

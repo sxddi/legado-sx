@@ -3,8 +3,10 @@ package io.legado.app.ui.book.info
 import android.app.Application
 import android.content.Intent
 import android.net.Uri
+import androidx.appcompat.app.AppCompatActivity
 import androidx.lifecycle.MutableLiveData
 import androidx.lifecycle.viewModelScope
+import com.script.rhino.runScriptWithContext
 import io.legado.app.R
 import io.legado.app.base.BaseViewModel
 import io.legado.app.constant.AppLog
@@ -36,6 +38,8 @@ import io.legado.app.model.ReadManga
 import io.legado.app.model.analyzeRule.AnalyzeUrl
 import io.legado.app.model.localBook.LocalBook
 import io.legado.app.model.webBook.WebBook
+import io.legado.app.model.SourceCallBack
+import io.legado.app.ui.login.SourceLoginJsExtensions
 import io.legado.app.utils.ArchiveUtils
 import io.legado.app.utils.UrlUtil
 import io.legado.app.utils.isContentScheme
@@ -49,6 +53,7 @@ class BookInfoViewModel(application: Application) : BaseViewModel(application) {
     val chapterListData = MutableLiveData<List<BookChapter>>()
     val webFiles = mutableListOf<WebFile>()
     var inBookshelf = false
+    var hasCustomBtn = false
     var bookSource: BookSource? = null
     private var changeSourceCoroutine: Coroutine<*>? = null
     val waitDialogData = MutableLiveData<Boolean>()
@@ -59,21 +64,38 @@ class BookInfoViewModel(application: Application) : BaseViewModel(application) {
             val name = intent.getStringExtra("name") ?: ""
             val author = intent.getStringExtra("author") ?: ""
             val bookUrl = intent.getStringExtra("bookUrl") ?: ""
-            appDb.bookDao.getBook(name, author)?.let {
-                inBookshelf = !it.isNotShelf
-                upBook(it)
-                return@execute
-            }
+            // 1. bookUrl 精确匹配：本地文件、或书架上同一本书再次进入
             if (bookUrl.isNotBlank()) {
                 appDb.bookDao.getBook(bookUrl)?.let {
                     inBookshelf = !it.isNotShelf
                     upBook(it)
                     return@execute
                 }
-                appDb.searchBookDao.getSearchBook(bookUrl)?.toBook()?.let {
-                    upBook(it)
+            }
+            // 2. 搜索结果缓存命中：书架已有同名书但来源不同（含本地书）时，
+            //    不再劫持到书架上那本，而是按本次搜索结果打开详情页，
+            //    允许本地书与在线书、以及多个来源的同名书共存
+            if (bookUrl.isNotBlank()) {
+                appDb.searchBookDao.getSearchBook(bookUrl)?.let { searchBook ->
+                    val sbBook = searchBook.toBook()
+                    val shelfBook = appDb.bookDao.getBook(sbBook.name, sbBook.author)
+                    if (shelfBook != null && !shelfBook.isNotShelf
+                        && shelfBook.origin == sbBook.origin
+                    ) {
+                        // 同一来源已在书架：复用书架记录（换源后 bookUrl 变化等场景）
+                        inBookshelf = true
+                        upBook(shelfBook)
+                    } else {
+                        upBook(sbBook)
+                    }
                     return@execute
                 }
+            }
+            // 3. 兜底：按书名+作者匹配书架记录（入口未带 bookUrl 等场景）
+            appDb.bookDao.getBook(name, author)?.let {
+                inBookshelf = !it.isNotShelf
+                upBook(it)
+                return@execute
             }
             appDb.searchBookDao.getFirstByNameAuthor(name, author)?.toBook()?.let {
                 upBook(it)
@@ -88,20 +110,40 @@ class BookInfoViewModel(application: Application) : BaseViewModel(application) {
 
     fun upBook(intent: Intent) {
         execute {
+            val bookUrl = intent.getStringExtra("bookUrl") ?: ""
             val name = intent.getStringExtra("name") ?: ""
             val author = intent.getStringExtra("author") ?: ""
+            // 优先按 bookUrl 精确定位：同名书可以共存（本地书 / 不同书源），
+            // 只按书名+作者查会随机命中另一本，导致详情页目录、导出都指向错误的书
+            if (bookUrl.isNotBlank()) {
+                appDb.bookDao.getBook(bookUrl)?.let {
+                    upBook(it)
+                    return@execute
+                }
+            }
             appDb.bookDao.getBook(name, author)?.let { book ->
                 upBook(book)
             }
         }
     }
 
+    /**
+     * 按当前 bookUrl 刷新（用于从阅读页返回详情页），避免同名书串台
+     */
+    fun refreshBookByUrl(bookUrl: String) {
+        execute {
+            appDb.bookDao.getBook(bookUrl)?.let { upBook(it) }
+        }
+    }
+
     private fun upBook(book: Book) {
         execute {
+            bookSource = if (book.isLocal) null else
+                appDb.bookSourceDao.getBookSource(book.origin)?.also {
+                    hasCustomBtn = it.customButton
+                }
             bookData.postValue(book)
             upCoverByRule(book)
-            bookSource = if (book.isLocal) null else
-                appDb.bookSourceDao.getBookSource(book.origin)
             if (book.tocUrl.isEmpty() && !book.isLocal) {
                 loadBookInfo(book, runPreUpdateJs = inBookshelf)
             } else {
@@ -109,7 +151,7 @@ class BookInfoViewModel(application: Application) : BaseViewModel(application) {
                 if (chapterList.isNotEmpty()) {
                     chapterListData.postValue(chapterList)
                 } else {
-                    loadChapter(book)
+                    loadChapter(book, isFromBookInfo = true)
                 }
             }
         }
@@ -186,8 +228,10 @@ class BookInfoViewModel(application: Application) : BaseViewModel(application) {
             }
             WebBook.getBookInfo(scope, bookSource, book, canReName = canReName)
                 .onSuccess(IO) {
-                    val dbBook = appDb.bookDao.getBook(book.name, book.author)
-                    if (!inBookshelf && dbBook != null && !dbBook.isNotShelf && dbBook.origin == book.origin) {
+                    // 同名同作者的书可能有多本（本地书、不同书源），这里必须按来源精确匹配，
+                    // 否则会拿另一本书的数据覆盖当前这本
+                    val dbBook = appDb.bookDao.getBookByOrigin(book.name, book.origin)
+                    if (!inBookshelf && dbBook != null && !dbBook.isNotShelf) {
                         /**
                          * book 来自搜索时(inBookshelf == false)，搜索的书名不存在于书架，但是加载详情后，书名更新，存在同名书籍
                          * 此时 book 的数据会与数据库中的不同，需要更新 #3652 #4619
@@ -203,7 +247,7 @@ class BookInfoViewModel(application: Application) : BaseViewModel(application) {
                     if (it.isWebFile) {
                         loadWebFile(it)
                     } else {
-                        loadChapter(it, runPreUpdateJs)
+                        loadChapter(it, runPreUpdateJs, isFromBookInfo = true)
                     }
                 }.onError {
                     AppLog.put("获取书籍信息失败\n${it.localizedMessage}", it)
@@ -212,10 +256,11 @@ class BookInfoViewModel(application: Application) : BaseViewModel(application) {
         }
     }
 
-    private fun loadChapter(
+    fun loadChapter(
         book: Book,
         runPreUpdateJs: Boolean = true,
-        scope: CoroutineScope = viewModelScope
+        scope: CoroutineScope = viewModelScope,
+        isFromBookInfo: Boolean = false
     ) {
         if (book.isLocal) {
             execute(scope) {
@@ -237,9 +282,10 @@ class BookInfoViewModel(application: Application) : BaseViewModel(application) {
                 return
             }
             val oldBook = book.copy()
-            WebBook.getChapterList(scope, bookSource, book, runPreUpdateJs)
+            WebBook.getChapterList(scope, bookSource, book, runPreUpdateJs, isFromBookInfo = isFromBookInfo)
                 .onSuccess(IO) {
                     if (inBookshelf) {
+                        book.removeType(BookType.updateError)
                         appDb.bookDao.replace(oldBook, book)
                         /**
                          * runPreUpdateJs 有可能会修改 book 的 bookUrl
@@ -280,14 +326,20 @@ class BookInfoViewModel(application: Application) : BaseViewModel(application) {
                     it, source = bookSource,
                     coroutineContext = coroutineContext
                 )
-                val mFileName = UrlUtil.getFileName(analyzeUrl)
-                    ?: "${fileNameNoExtension}.${analyzeUrl.type}"
+                var mFileName = UrlUtil.getFileName(analyzeUrl)
+                    ?: fileNameNoExtension
+                analyzeUrl.type?.let { suffix ->
+                    mFileName += ".${suffix}"
+                }
                 WebFile(it, mFileName)
             }
         }.onError {
             context.toastOnUi("LoadWebFileError\n${it.localizedMessage}")
         }.onSuccess {
             webFiles.addAll(it)
+            book.latestChapterTitle = "已下载"
+            bookData.postValue(book)
+            chapterListData.postValue(emptyList())
         }
     }
 
@@ -365,8 +417,13 @@ class BookInfoViewModel(application: Application) : BaseViewModel(application) {
     fun changeTo(source: BookSource, book: Book, toc: List<BookChapter>) {
         changeSourceCoroutine?.cancel()
         changeSourceCoroutine = execute {
-            bookSource = source
+            bookSource = source.also {
+                hasCustomBtn = it.customButton
+            }
             bookData.value?.migrateTo(book, toc)
+            if (book.isWebFile) {
+                loadWebFile(book)
+            }
             if (inBookshelf) {
                 book.removeType(BookType.updateError)
                 bookData.value?.delete()
@@ -423,7 +480,7 @@ class BookInfoViewModel(application: Application) : BaseViewModel(application) {
         }
     }
 
-    fun addToBookshelf(success: (() -> Unit)?) {
+    fun addToBookshelf(success: (() -> Unit)?) { //点击书架按钮或在加分组时触发
         execute {
             bookData.value?.let { book ->
                 book.removeType(BookType.notShelf)
@@ -441,6 +498,7 @@ class BookInfoViewModel(application: Application) : BaseViewModel(application) {
                     AudioPlay.book = book
                 }
                 book.save()
+                SourceCallBack.callBackBook(SourceCallBack.ADD_BOOK_SHELF, bookSource, book)
             }
             chapterListData.value?.let {
                 appDb.bookChapterDao.insert(*it.toTypedArray())
@@ -459,11 +517,23 @@ class BookInfoViewModel(application: Application) : BaseViewModel(application) {
         return book
     }
 
-    fun delBook(deleteOriginal: Boolean = false, success: (() -> Unit)? = null) {
+    fun delBook(
+        deleteOriginal: Boolean = false,
+        deleteRecords: Boolean = false,
+        deleteThoughts: Boolean = false,
+        success: (() -> Unit)? = null
+    ) {
         execute {
             bookData.value?.let {
                 it.delete()
                 inBookshelf = false
+                if (deleteRecords) {
+                    appDb.readRecordDao.deleteByName(it.name)
+                    appDb.detailedReadRecordDao.deleteByBookName(it.name)
+                }
+                if (deleteThoughts) {
+                    appDb.bookThoughtDao.deleteByBook(it.name, it.author)
+                }
                 if (it.isLocal) {
                     LocalBook.deleteBook(it, deleteOriginal)
                 }
@@ -473,13 +543,13 @@ class BookInfoViewModel(application: Application) : BaseViewModel(application) {
         }
     }
 
-    fun clearCache() {
+    fun clearCache(book: Book) {
         execute {
-            BookHelp.clearCache(bookData.value!!)
-            if (ReadBook.book?.bookUrl == bookData.value!!.bookUrl) {
+            BookHelp.clearCache(book)
+            if (ReadBook.book?.bookUrl == book.bookUrl) {
                 ReadBook.clearTextChapter()
             }
-            if (ReadManga.book?.bookUrl == bookData.value!!.bookUrl) {
+            if (ReadManga.book?.bookUrl == book.bookUrl) {
                 ReadManga.clearMangaChapter()
             }
         }.onSuccess {
@@ -503,6 +573,24 @@ class BookInfoViewModel(application: Application) : BaseViewModel(application) {
             loadChapter(it)
             inBookshelf = true
             it
+        }
+    }
+
+    fun onButtonClick(activity: AppCompatActivity, name: String, click: String) {
+        val source = bookSource ?: return
+        val book = bookData.value ?: return
+        execute {
+            val java = SourceLoginJsExtensions(activity, source)
+            runScriptWithContext {
+                source.evalJS(click) {
+                    put("result", null)
+                    put("java", java)
+                    put("book", book)
+                }
+            }
+        }.onError {
+            AppLog.put("${source.bookSourceName}: ${it.localizedMessage}", it)
+            context.toastOnUi("$name click error\n${it.localizedMessage}")
         }
     }
 

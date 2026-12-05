@@ -14,6 +14,7 @@ import io.legado.app.data.entities.RssSource
 import io.legado.app.databinding.ItemRssBinding
 import io.legado.app.help.glide.ImageLoader
 import io.legado.app.help.glide.OkHttpModelLoader
+import io.legado.app.lib.theme.cardBackground
 import splitties.views.onLongClick
 
 class RssAdapter(
@@ -34,6 +35,8 @@ class RssAdapter(
         payloads: MutableList<Any>
     ) {
         binding.apply {
+            (root as? com.google.android.material.card.MaterialCardView)
+                ?.setCardBackgroundColor(context.cardBackground)
             tvName.text = item.sourceName
             val options = RequestOptions()
                 .set(OkHttpModelLoader.sourceOriginOption, item.sourceUrl)
@@ -64,10 +67,12 @@ class RssAdapter(
     private fun showMenu(view: View, rssSource: RssSource) {
         val popupMenu = PopupMenu(context, view)
         popupMenu.inflate(R.menu.rss_main_item)
+        popupMenu.menu.findItem(R.id.menu_login).isVisible = !rssSource.loginUrl.isNullOrBlank()
         popupMenu.setOnMenuItemClickListener {
             when (it.itemId) {
-                R.id.menu_top -> callBack.toTop(rssSource)
                 R.id.menu_edit -> callBack.edit(rssSource)
+                R.id.menu_top -> callBack.toTop(rssSource)
+                R.id.menu_login -> callBack.login(rssSource)
                 R.id.menu_del -> callBack.del(rssSource)
                 R.id.menu_disable -> callBack.disable(rssSource)
             }
@@ -78,8 +83,9 @@ class RssAdapter(
 
     interface CallBack {
         fun openRss(rssSource: RssSource)
-        fun toTop(rssSource: RssSource)
         fun edit(rssSource: RssSource)
+        fun toTop(rssSource: RssSource)
+        fun login(rssSource: RssSource)
         fun del(rssSource: RssSource)
         fun disable(rssSource: RssSource)
     }

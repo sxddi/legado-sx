@@ -97,7 +97,7 @@
     <string name="offline_cache_s">Lưu trữ các chương đã chọn vào bộ nhớ đệm</string>
     <string name="change_origin">Đổi nguồn</string>
     <string name="about_description">Đây là một phần mềm đọc mã nguồn mở được phát triển mới bằng Kotlin, chào mừng bạn tham gia.</string>
-    <string name="app_share_description">Link tải Legado (YueDu 3.0):\n https://github.com/gedoor/legado/releases</string>
+    <string name="app_share_description">Link tải Legado (YueDu 3.0):\n https://github.com/Jingshiro/legado/releases</string>
     <string name="version_name">Phiên bản %s</string>
     <string name="pt_background_verification">Xác minh trong nền</string>
     <string name="ps_background_verification">Bạn có thể thao tác tự do khi đang xác minh nguồn sách</string>
@@ -668,6 +668,8 @@
     <string name="plus">Cộng</string>
     <string name="system_typeface">Kiểu chữ hệ thống</string>
     <string name="delete_book_file">Xóa tệp nguồn</string>
+    <string name="delete_read_record">Đồng thời xóa lịch sử đọc</string>
+    <string name="delete_book_thought">Đồng thời xóa suy nghĩ</string>
     <string name="text_default">Mặc định</string>
     <string name="default1">Mặc định-1</string>
     <string name="default2">Mặc định-2</string>
@@ -1137,6 +1139,10 @@
     <string name="export_book">Xuất sách</string>
     <string name="export_book_notification_content">Đang xuất (%1$s), còn %2$d cuốn cần xuất.</string>
     <string name="export_md">Xuất (MD)</string>
+    <string name="export_txt">Xuất TXT</string>
+    <string name="export_uncached_title">Một số chương chưa được lưu</string>
+    <string name="cache_now">Lưu ngay</string>
+    <string name="export_later">Để sau</string>
     <string name="change_source_delay">Độ trễ đổi nguồn</string>
     <string name="change_source_progress">Kết quả %1$d, Tiến độ %2$d / %3$d: %4$s</string>
     <string name="open_book_info_by_click_title">Nhấn vào tên sách để mở chi tiết</string>

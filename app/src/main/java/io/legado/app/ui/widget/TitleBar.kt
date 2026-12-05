@@ -2,6 +2,7 @@ package io.legado.app.ui.widget
 
 import android.content.Context
 import android.content.res.ColorStateList
+import android.graphics.Color
 import android.graphics.PorterDuff
 import android.graphics.PorterDuffColorFilter
 import android.graphics.drawable.ColorDrawable
@@ -21,8 +22,10 @@ import io.legado.app.R
 import io.legado.app.help.config.AppConfig
 import io.legado.app.lib.theme.elevation
 import io.legado.app.lib.theme.primaryColor
+import io.legado.app.lib.theme.transparentNavBar
 import io.legado.app.utils.activity
 import io.legado.app.utils.setOnApplyWindowInsetsListenerCompat
+import io.legado.app.utils.ColorUtils
 import splitties.views.bottomPadding
 import splitties.views.topPadding
 
@@ -58,6 +61,7 @@ class TitleBar @JvmOverloads constructor(
     private val fitStatusBar: Boolean
     private val fitNavigationBar: Boolean
     private val attachToActivity: Boolean
+    private val opaque: Boolean
 
     init {
         val a = context.obtainStyledAttributes(
@@ -70,6 +74,7 @@ class TitleBar @JvmOverloads constructor(
         displayHomeAsUp = a.getBoolean(R.styleable.TitleBar_displayHomeAsUp, true)
         fitStatusBar = a.getBoolean(R.styleable.TitleBar_fitStatusBar, true)
         fitNavigationBar = a.getBoolean(R.styleable.TitleBar_fitNavigationBar, false)
+        opaque = a.getBoolean(R.styleable.TitleBar_opaque, false)
 
         val navigationIcon = a.getDrawable(R.styleable.TitleBar_navigationIcon)
         val navigationContentDescription =
@@ -156,14 +161,6 @@ class TitleBar @JvmOverloads constructor(
         }
 
         if (!isInEditMode) {
-//            if (fitStatusBar) {
-//                setPadding(paddingLeft, context.statusBarHeight, paddingRight, paddingBottom)
-//            }
-//
-//            if (fitNavigationBar) {
-//                setPadding(paddingLeft, paddingTop, paddingRight, context.navigationBarHeight)
-//            }
-
             if (fitStatusBar || fitNavigationBar) {
                 setOnApplyWindowInsetsListenerCompat { _, windowInsets ->
                     val insets = windowInsets.getInsets(WindowInsetsCompat.Type.systemBars())
@@ -179,12 +176,20 @@ class TitleBar @JvmOverloads constructor(
 
             if (AppConfig.isEInkMode) {
                 setBackgroundResource(R.drawable.bg_eink_border_bottom)
+            } else if (!opaque && context.transparentNavBar) {
+                setBackgroundColor(Color.TRANSPARENT)
             } else {
-                setBackgroundColor(context.primaryColor)
+                val primaryColor = context.primaryColor
+                // MD3 tonal elevation: blend primary color with surface for subtle depth
+                val surfaceColor = Color.parseColor(
+                    if (ColorUtils.isColorLight(primaryColor)) "#FFFBFE" else "#1C1B1F"
+                )
+                val tonalColor = blendColors(primaryColor, surfaceColor, 0.08f)
+                setBackgroundColor(tonalColor)
+                elevation = 0f
             }
 
             stateListAnimator = null
-            elevation = context.elevation
         }
         a.recycle()
     }
@@ -256,10 +261,6 @@ class TitleBar @JvmOverloads constructor(
     }
 
     fun onMultiWindowModeChanged(isInMultiWindowMode: Boolean, fullScreen: Boolean) {
-//        if (fitStatusBar) {
-//            val topPadding = if (!isInMultiWindowMode && fullScreen) context.statusBarHeight else 0
-//            setPadding(paddingLeft, topPadding, paddingRight, paddingBottom)
-//        }
     }
 
     private fun attachToActivity() {
@@ -268,6 +269,24 @@ class TitleBar @JvmOverloads constructor(
                 it.setSupportActionBar(toolbar)
                 it.supportActionBar?.setDisplayHomeAsUpEnabled(displayHomeAsUp)
             }
+        }
+    }
+
+    companion object {
+        /**
+         * Blend two colors: ratio=0 returns base, ratio=1 returns overlay.
+         */
+        fun blendColors(
+            @ColorInt base: Int,
+            @ColorInt overlay: Int,
+            ratio: Float
+        ): Int {
+            val inverseRatio = 1f - ratio
+            val a = (Color.alpha(base) * inverseRatio + Color.alpha(overlay) * ratio).toInt()
+            val r = (Color.red(base) * inverseRatio + Color.red(overlay) * ratio).toInt()
+            val g = (Color.green(base) * inverseRatio + Color.green(overlay) * ratio).toInt()
+            val b = (Color.blue(base) * inverseRatio + Color.blue(overlay) * ratio).toInt()
+            return Color.argb(a, r, g, b)
         }
     }
 

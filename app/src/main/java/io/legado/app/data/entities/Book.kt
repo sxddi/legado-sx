@@ -24,6 +24,7 @@ import io.legado.app.model.ReadBook
 import io.legado.app.utils.GSON
 import io.legado.app.utils.fromJsonObject
 import kotlinx.parcelize.IgnoredOnParcel
+import kotlin.jvm.Transient
 import kotlinx.parcelize.Parcelize
 import java.nio.charset.Charset
 import java.time.LocalDate
@@ -33,7 +34,9 @@ import kotlin.math.max
 @TypeConverters(Book.Converters::class)
 @Entity(
     tableName = "books",
-    indices = [Index(value = ["name", "author"], unique = true)]
+    // (name, author) 不能做唯一约束：同名同作者但来源不同（本地书、不同书源）需要共存，
+    // 唯一索引会让 @Insert(REPLACE) 静默覆盖掉书架上已有的同名书
+    indices = [Index(value = ["name", "author"], unique = false)]
 )
 data class Book(
     // 详情页Url(本地书源存储完整文件路径)
@@ -94,6 +97,12 @@ data class Book(
     // 当前章节索引
     @ColumnInfo(defaultValue = "0")
     var durChapterIndex: Int = 0,
+    @ColumnInfo(defaultValue = "0")
+    /**  当前卷索引  **/
+    var durVolumeIndex: Int = 0,
+    @ColumnInfo(defaultValue = "0")
+    /**  相对于卷的索引  **/
+    var chapterInVolumeIndex: Int = 0,
     // 当前阅读的进度(首行字符的索引位置)
     @ColumnInfo(defaultValue = "0")
     var durChapterPos: Int = 0,
@@ -117,7 +126,23 @@ data class Book(
     var readConfig: ReadConfig? = null,
     //同步时间
     @ColumnInfo(defaultValue = "0")
-    var syncTime: Long = 0L
+    var syncTime: Long = 0L,
+    // 阅读轮次(0=未读完, 1=读完, 2=二刷, 3=二刷完, 依此类推)
+    @ColumnInfo(defaultValue = "0")
+    var readIteration: Int = 0,
+    // 加入书架时间
+    @ColumnInfo(defaultValue = "0")
+    var addTime: Long = System.currentTimeMillis(),
+    // 阅读前记录
+    var preReadNote: String? = null,
+    // 完读时间
+    @ColumnInfo(defaultValue = "0")
+    var finishTime: Long = 0L,
+    // 完读感想
+    var postReadNote: String? = null,
+    // 阅读打分(0-5星)
+    @ColumnInfo(defaultValue = "0.0")
+    var bookRating: Float = 0f
 ) : Parcelable, BaseBook {
 
     override fun equals(other: Any?): Boolean {
@@ -138,18 +163,22 @@ data class Book(
         GSON.fromJsonObject<HashMap<String, String>>(variable).getOrNull() ?: hashMapOf()
     }
 
+    @Transient
     @Ignore
     @IgnoredOnParcel
     override var infoHtml: String? = null
 
+    @Transient
     @Ignore
     @IgnoredOnParcel
     override var tocHtml: String? = null
 
+    @Transient
     @Ignore
     @IgnoredOnParcel
     var downloadUrls: List<String>? = null
 
+    @Transient
     @Ignore
     @IgnoredOnParcel
     private var folderName: String? = null
@@ -294,6 +323,41 @@ data class Book(
         return config.dailyChapters
     }
 
+    // 片头 的 setter 和 getter
+    fun setOpenCredits(openCredits: Int) {
+        config.openCredits = openCredits
+    }
+
+    fun getOpenCredits(): Int {
+        return config.openCredits
+    }
+    // 片尾 的 setter 和 getter
+    fun setCloseCredits(closeCredits: Int) {
+        config.closeCredits = closeCredits
+    }
+
+    fun getCloseCredits(): Int {
+        return config.closeCredits
+    }
+
+    // 播放模式 的 setter 和 getter
+    fun setPlayMode(playMode: Int) {
+        config.playMode = playMode
+    }
+
+    fun getPlayMode(): Int {
+        return config.playMode
+    }
+
+    // 播放速度 的 setter 和 getter
+    fun setPlaySpeed(playSpeed: Float) {
+        config.playSpeed = playSpeed
+    }
+
+    fun getPlaySpeed(): Float {
+        return config.playSpeed
+    }
+
     fun getDelTag(tag: Long): Boolean {
         return config.delTag and tag == tag
     }
@@ -335,17 +399,36 @@ data class Book(
         this.tocHtml = this@Book.tocHtml
     }
 
+    fun toReplaceBook() = ReplaceBook(
+        name = name,
+        author = author,
+        kind = kind,
+        bookUrl = bookUrl,
+        origin = origin,
+        originName = originName,
+        type = type,
+        wordCount = wordCount,
+        latestChapterTitle = latestChapterTitle,
+        coverUrl = coverUrl,
+        intro = intro,
+        tocUrl = tocUrl,
+        originOrder = originOrder
+    )
+
     /**
      * 迁移旧的书籍的一些信息到新的书籍中
      */
     fun migrateTo(newBook: Book, toc: List<BookChapter>): Book {
-        newBook.durChapterIndex = BookHelp
-            .getDurChapter(durChapterIndex, durChapterTitle, toc, totalChapterNum)
-        newBook.durChapterTitle = toc[newBook.durChapterIndex].getDisplayTitle(
-            ContentProcessor.get(newBook.name, newBook.origin).getTitleReplaceRules(),
-            getUseReplaceRule()
-        )
-        newBook.durChapterPos = durChapterPos
+        if (toc.isNotEmpty()) {
+            newBook.durChapterIndex = BookHelp
+                .getDurChapter(durChapterIndex, durChapterTitle, toc, totalChapterNum)
+            newBook.durChapterTitle = toc[newBook.durChapterIndex].getDisplayTitle(
+                ContentProcessor.get(newBook.name, newBook.origin).getTitleReplaceRules(),
+                getUseReplaceRule(),
+                replaceBook = toReplaceBook()
+            )
+            newBook.durChapterPos = durChapterPos
+        }
         newBook.durChapterTime = durChapterTime
         newBook.group = group
         newBook.order = order
@@ -354,6 +437,7 @@ data class Book(
         newBook.customTag = customTag
         newBook.canUpdate = canUpdate
         newBook.readConfig = readConfig
+        newBook.readIteration = readIteration
         return newBook
     }
 
@@ -402,7 +486,11 @@ data class Book(
         var readSimulating: Boolean = false,
         var startDate: LocalDate? = null,
         var startChapter: Int? = null,     // 用户设置的起始章节
-        var dailyChapters: Int = 3    // 用户设置的每日更新章节数
+        var dailyChapters: Int = 3,    // 用户设置的每日更新章节数
+        var openCredits: Int = 0,       //音频片头
+        var closeCredits: Int = 0,       //音频片尾
+        var playMode: Int = 0,           //音频播放模式
+        var playSpeed: Float = 1.0f      //音频播放速度
     ) : Parcelable
 
     class Converters {

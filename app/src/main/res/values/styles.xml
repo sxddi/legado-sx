@@ -23,11 +23,22 @@
         <item name="android:windowNoTitle">true</item>
     </style>
 
+
     <!-- Base application theme. -->
-    <style name="Base.AppTheme" parent="Theme.AppCompat.DayNight.NoActionBar">
+    <style name="Base.AppTheme" parent="Theme.MaterialComponents.DayNight.NoActionBar.Bridge">
         <item name="colorPrimary">@color/primary</item>
         <item name="colorPrimaryDark">@color/primaryDark</item>
         <item name="colorAccent">@color/accent</item>
+        <item name="colorPrimaryVariant">@color/primaryDark</item>
+        <item name="colorSecondary">@color/accent</item>
+        <item name="colorOnPrimary">@color/white</item>
+        <item name="colorOnSecondary">@color/white</item>
+        <item name="colorSurface">@color/background</item>
+        <item name="colorOnSurface">@color/primaryText</item>
+        <item name="shapeAppearanceSmallComponent">@style/ShapeAppearance.Legado.SmallComponent</item>
+        <item name="shapeAppearanceMediumComponent">@style/ShapeAppearance.Legado.MediumComponent</item>
+        <item name="shapeAppearanceLargeComponent">@style/ShapeAppearance.Legado.LargeComponent</item>
+        <item name="dialogCornerRadius">16dp</item>
         <item name="actionOverflowMenuStyle">@style/Style.PopupMenu</item>
         <item name="android:itemTextAppearance">@style/Style.MenuItemText</item>
         <item name="android:popupMenuStyle">@style/Style.PopupMenu</item>
@@ -35,20 +46,26 @@
         <item name="android:windowDrawsSystemBarBackgrounds">true</item>
     </style>
 
-    <style name="AppTheme.AppBarOverlay.Light" parent="ThemeOverlay.AppCompat.Light">
+    <style name="AppTheme.AppBarOverlay.Light" parent="ThemeOverlay.MaterialComponents.Light">
         <item name="colorAccent">@color/md_grey_900</item>
     </style>
 
-    <style name="AppTheme.AppBarOverlay.Dark" parent="ThemeOverlay.AppCompat.Dark">
+    <style name="AppTheme.AppBarOverlay.Dark" parent="ThemeOverlay.MaterialComponents.Dark">
         <item name="colorAccent">@color/md_grey_50</item>
     </style>
 
-    <style name="AppTheme.PopupOverlay" parent="ThemeOverlay.AppCompat.Light">
+    <style name="AppTheme.PopupOverlay" parent="ThemeOverlay.MaterialComponents.Light">
         <item name="overlapAnchor">false</item>
         <item name="colorAccent">@color/md_grey_900</item>
     </style>
 
     <style name="Spinner" parent="android:Theme.Holo.Light" />
+
+    <!-- AI助手：圆形按钮 ShapeAppearance -->
+    <style name="AiChatCircleShapeOverlay">
+        <item name="cornerFamily">rounded</item>
+        <item name="cornerSize">50%</item>
+    </style>
 
     //**********System Style******************//
 
@@ -56,7 +73,7 @@
         <item name="android:listPreferredItemHeightSmall">44dp</item>
     </style>
 
-    <style name="Style.Toolbar.NoPadding" parent="Base.Widget.AppCompat.Toolbar">
+    <style name="Style.Toolbar.NoPadding" parent="Widget.MaterialComponents.Toolbar">
         <item name="contentInsetStartWithNavigation">0dp</item>
     </style>
 
@@ -65,12 +82,34 @@
         <item name="android:textSize">16sp</item>
     </style>
 
-    <style name="Style.PopupMenu" parent="Widget.AppCompat.PopupMenu">
+    <style name="Style.PopupMenu" parent="Widget.MaterialComponents.PopupMenu">
         <item name="android:popupBackground">@drawable/bg_popup_menu</item>
     </style>
 
+    <style name="ShapeAppearance.Legado.SmallComponent" parent="ShapeAppearance.MaterialComponents.SmallComponent">
+        <item name="cornerFamily">rounded</item>
+        <item name="cornerSize">12dp</item>
+    </style>
 
-    <style name="Activity.Permission" parent="Theme.AppCompat.Light.NoActionBar">
+    <style name="ShapeAppearance.Legado.MediumComponent" parent="ShapeAppearance.MaterialComponents.MediumComponent">
+        <item name="cornerFamily">rounded</item>
+        <item name="cornerSize">16dp</item>
+    </style>
+
+    <style name="ShapeAppearance.Legado.LargeComponent" parent="ShapeAppearance.MaterialComponents.LargeComponent">
+        <item name="cornerFamily">rounded</item>
+        <item name="cornerSize">20dp</item>
+    </style>
+
+    <style name="ReadMenuBottomSheetShape" parent="">
+        <item name="cornerFamily">rounded</item>
+        <item name="cornerSize">20dp</item>
+        <item name="cornerSizeBottomLeft">0dp</item>
+        <item name="cornerSizeBottomRight">0dp</item>
+    </style>
+
+
+    <style name="Activity.Permission" parent="Theme.MaterialComponents.DayNight.NoActionBar.Bridge">
         <item name="android:windowBackground">@android:color/transparent</item>
         <item name="android:windowDisablePreview">true</item>
         <item name="android:windowIsTranslucent">true</item>
@@ -78,8 +117,8 @@
         <item name="android:windowAnimationStyle">@null</item>
     </style>
 
-    <style name="ToolbarTitle" parent="@style/TextAppearance.Widget.AppCompat.Toolbar.Title">
-        <item name="android:textSize">20sp</item>
+    <style name="ToolbarTitle" parent="@style/TextAppearance.MaterialComponents.Headline6">
+        <item name="android:textSize">22sp</item>
     </style>
 
     //*******************Widget Style**********************************//
@@ -125,6 +164,36 @@
 
     <style name="Style.Text.Second.Normal.Wrap">
         <item name="android:layout_width">wrap_content</item>
+    </style>
+
+    <style name="dialog_style" parent="@style/ThemeOverlay.MaterialComponents.Dialog">
+        <item name="android:windowBackground">@android:color/transparent</item>
+        <item name="android:windowNoTitle">true</item>
+    </style>
+
+    <!-- ===== MaterialButton Styles ===== -->
+
+    <!-- 主操作按钮：filled，圆角 12dp，主题色填充 -->
+    <style name="Widget.Legado.Button" parent="Widget.MaterialComponents.Button">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">48dp</item>
+        <item name="shapeAppearance">@style/ShapeAppearance.Legado.SmallComponent</item>
+        <item name="android:letterSpacing">0</item>
+    </style>
+
+    <!-- 次要/文字按钮：TextButton 风格，主题色文字 -->
+    <style name="Widget.Legado.Button.Text" parent="Widget.MaterialComponents.Button.TextButton">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">48dp</item>
+        <item name="shapeAppearance">@style/ShapeAppearance.Legado.SmallComponent</item>
+        <item name="android:letterSpacing">0</item>
+    </style>
+
+    <!-- Outlined 按钮：带描边，适合并排展示 -->
+    <style name="Widget.Legado.Button.Outlined" parent="Widget.MaterialComponents.Button.OutlinedButton">
+        <item name="android:layout_height">48dp</item>
+        <item name="shapeAppearance">@style/ShapeAppearance.Legado.SmallComponent</item>
+        <item name="android:letterSpacing">0</item>
     </style>
 
 </resources>

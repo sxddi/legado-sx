@@ -7,20 +7,25 @@
     <group android:id="@+id/menu_group_on_line">
         <item
             android:id="@+id/menu_change_source"
+            android:orderInCategory="10"
             android:icon="@drawable/ic_exchange"
             android:title="@string/change_origin"
             app:showAsAction="always" />
 
         <item
             android:id="@+id/menu_refresh"
+            android:orderInCategory="20"
             android:icon="@drawable/ic_refresh_black_24dp"
             android:title="@string/refresh"
+            android:visible="false"
             app:showAsAction="always" />
 
         <item
             android:id="@+id/menu_download"
+            android:orderInCategory="30"
             android:icon="@drawable/ic_download_line"
             android:title="@string/offline_cache"
+            android:visible="false"
             app:showAsAction="always" />
 
     </group>
@@ -28,6 +33,7 @@
     <group android:id="@+id/menu_group_text">
         <item
             android:id="@+id/menu_toc_regex"
+            android:orderInCategory="40"
             android:icon="@drawable/ic_exchange"
             android:title="@string/txt_toc_rule"
             android:visible="false"
@@ -38,117 +44,135 @@
 
         <item
             android:id="@+id/menu_set_charset"
+            android:orderInCategory="50"
             android:icon="@drawable/ic_translate"
             android:title="@string/set_charset"
+            android:visible="false"
             app:showAsAction="always" />
 
     </group>
 
     <item
         android:id="@+id/menu_add_bookmark"
+        android:orderInCategory="60"
         android:title="@string/bookmark_add"
-        app:showAsAction="never" />
-
-    <item
-        android:id="@+id/menu_edit_content"
-        android:title="@string/edit_content"
-        app:showAsAction="never" />
-
-    <item
-        android:id="@+id/menu_page_anim"
-        android:title="@string/book_page_anim"
+        android:visible="false"
         app:showAsAction="never" />
 
     <item
         android:id="@+id/menu_get_progress"
+        android:orderInCategory="70"
         android:title="@string/get_book_progress"
         android:visible="false"
         app:showAsAction="never" />
 
     <item
         android:id="@+id/menu_cover_progress"
+        android:orderInCategory="80"
         android:title="@string/cover_book_progress"
         android:visible="false"
         app:showAsAction="never" />
 
     <item
-        android:id="@+id/menu_reverse_content"
-        android:title="@string/reverse_content"
+        android:id="@+id/menu_update_toc"
+        android:orderInCategory="90"
+        android:title="@string/update_toc"
+        app:showAsAction="never" />
+
+    <item
+        android:id="@+id/menu_edit_content"
+        android:orderInCategory="100"
+        android:title="@string/edit_content"
         app:showAsAction="never" />
 
     <item
         android:id="@+id/menu_simulated_reading"
+        android:orderInCategory="110"
         android:title="@string/simulated_reading"
         app:showAsAction="never" />
 
     <item
+        android:id="@+id/menu_page_anim"
+        android:orderInCategory="120"
+        android:title="@string/book_page_anim"
+        app:showAsAction="never" />
+
+    <item
+        android:id="@+id/menu_click_action"
+        android:orderInCategory="130"
+        android:title="@string/click_regional_config"
+        app:showAsAction="never" />
+
+    <item
         android:id="@+id/menu_enable_replace"
-        android:checkable="true"
-        android:checked="true"
+        android:orderInCategory="140"
         android:title="@string/replace_rule_title"
         app:showAsAction="never" />
 
     <item
         android:id="@+id/menu_same_title_removed"
+        android:orderInCategory="150"
         android:checkable="true"
         android:title="@string/same_title_removed"
         app:showAsAction="never" />
 
     <item
         android:id="@+id/menu_re_segment"
+        android:orderInCategory="160"
         android:checkable="true"
         android:checked="false"
         android:title="@string/re_segment"
         app:showAsAction="never" />
 
     <item
-        android:id="@+id/menu_enable_review"
-        android:checkable="true"
-        android:checked="false"
-        android:title="@string/review"
-        android:visible="false"
+        android:id="@+id/menu_reverse_content"
+        android:orderInCategory="170"
+        android:title="@string/reverse_content"
         app:showAsAction="never" />
 
     <group android:id="@+id/menu_group_epub">
 
         <item
             android:id="@+id/menu_del_ruby_tag"
+            android:orderInCategory="180"
             android:checkable="true"
             android:checked="false"
             android:title="@string/del_ruby_tag"
+            android:visible="false"
             app:showAsAction="never" />
 
         <item
             android:id="@+id/menu_del_h_tag"
+            android:orderInCategory="190"
             android:checkable="true"
             android:checked="false"
             android:title="@string/del_h_tag"
+            android:visible="false"
             app:showAsAction="never" />
 
     </group>
 
     <item
         android:id="@+id/menu_image_style"
+        android:orderInCategory="200"
         android:title="@string/image_style"
         app:showAsAction="never" />
 
     <item
-        android:id="@+id/menu_update_toc"
-        android:title="@string/update_toc"
-        app:showAsAction="never" />
-
-    <item
         android:id="@+id/menu_effective_replaces"
+        android:orderInCategory="210"
         android:title="@string/effective_replaces"
         app:showAsAction="never" />
 
     <item
         android:id="@+id/menu_log"
+        android:orderInCategory="220"
         android:title="@string/log"
         app:showAsAction="never" />
 
     <item
         android:id="@+id/menu_help"
+        android:orderInCategory="230"
         android:title="@string/help"
         app:showAsAction="never" />
 

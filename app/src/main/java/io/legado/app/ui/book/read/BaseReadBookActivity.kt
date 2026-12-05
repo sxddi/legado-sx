@@ -152,6 +152,7 @@ abstract class BaseReadBookActivity :
             "2" -> requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
             "3" -> requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR
             "4" -> requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_REVERSE_PORTRAIT
+            "5" -> requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_REVERSE_LANDSCAPE
         }
     }
 
@@ -230,7 +231,7 @@ abstract class BaseReadBookActivity :
 
     @SuppressLint("RtlHardcoded")
     private fun upNavigationBar() {
-        binding.navigationBar.gone(!menuLayoutIsVisible)
+        binding.navigationBar.gone(!(binding.readMenu.isVisible || binding.searchMenu.bottomMenuVisible))
     }
 
     /**

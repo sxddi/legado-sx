@@ -17,19 +17,19 @@ import io.legado.app.ui.book.read.page.provider.ChapterProvider
 data class TextColumn(
     override var start: Float,
     override var end: Float,
-    val charData: String,
-) : BaseColumn {
+    override val charData: String,
+) : TextBaseColumn {
 
     override var textLine: TextLine = emptyTextLine
 
-    var selected: Boolean = false
+    override var selected: Boolean = false
         set(value) {
             if (field != value) {
                 textLine.invalidate()
             }
             field = value
         }
-    var isSearchResult: Boolean = false
+    override var isSearchResult: Boolean = false
         set(value) {
             if (field != value) {
                 textLine.invalidate()
@@ -41,6 +41,14 @@ data class TextColumn(
             }
             field = value
         }
+    override var thoughtText: String? = null
+        set(value) {
+            if (field != value) {
+                textLine.invalidate()
+            }
+            field = value
+        }
+    override var thoughtStyle: TextLine.ThoughtUnderlineStyle? = null
 
     override fun draw(view: ContentTextView, canvas: Canvas) {
         val textPaint = if (textLine.isTitle) {
@@ -49,7 +57,7 @@ data class TextColumn(
             ChapterProvider.contentPaint
         }
         val textColor = if (textLine.isReadAloud || isSearchResult) {
-            ThemeStore.accentColor
+            ReadBookConfig.textAccentColor
         } else {
             ReadBookConfig.textColor
         }

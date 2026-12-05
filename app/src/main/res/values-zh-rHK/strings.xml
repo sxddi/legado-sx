@@ -93,7 +93,7 @@
         \u3000\u3000這是一款使用 Kotlin 全新開發的開源的閲讀應用程式，歡迎你的加入。
     </string>
     <string name="app_share_description">
-        閲讀3.0下載地址：\nhttps://github.com/gedoor/legado/releases
+        閲讀3.0下載地址：\nhttps://github.com/Jingshiro/legado/releases
     </string>
     <string name="version_name">Version %s</string>
     <string name="pt_background_verification">後臺校驗書源</string>
@@ -313,6 +313,12 @@
     <string name="line_size">行距</string>
     <string name="paragraph_size">段距</string>
     <string name="to_top">置頂</string>
+    <string name="pin_to_top">置頂顯示</string>
+    <string name="unpin_from_top">取消置頂</string>
+    <string name="change_source_current_tag">【當前】</string>
+    <string name="change_source_pin_hint">（點擊獲取詳情）</string>
+    <string name="rich_media_removed">影片、漫畫與音訊播放功能已在本版本中隱藏</string>
+    <string name="change_source_pin_loading">正在搜尋 %1$s，請稍候…</string>
     <string name="selection_to_top">置頂所選</string>
     <string name="to_bottom">置底</string>
     <string name="selection_to_bottom">置底所選</string>
@@ -659,6 +665,8 @@
     <string name="plus">加</string>
     <string name="system_typeface">系統內置字體樣式</string>
     <string name="delete_book_file">刪除源文件</string>
+    <string name="delete_read_record">同時刪除閱讀記錄（含時長統計）</string>
+    <string name="delete_book_thought">同時刪除想法</string>
     <string name="text_default">默认</string>
     <string name="default1">預設一</string>
     <string name="default2">預設二</string>
@@ -753,6 +761,17 @@
     <string name="replace_enable_default_t">默認啟用替換淨化</string>
     <string name="replace_enable_default_s">新加入書架的書是否啟用替換淨化</string>
     <string name="select_restore_file">選擇恢復文件</string>
+    <string name="cloud_backup_manage">雲端備份管理</string>
+    <string name="rename">重命名</string>
+    <string name="rename_backup">重命名備份</string>
+    <string name="input_new_name">請輸入新的文件名</string>
+    <string name="sure_delete_backups">確定刪除選中的 %d 個備份文件嗎？</string>
+    <string name="delete_backups_success">成功刪除 %d 個備份文件</string>
+    <string name="rename_backup_fail">重命名失敗：%s</string>
+    <string name="rename_success">重命名成功</string>
+    <string name="webdav_move_not_supported">WebDAV 服務器不支持 MOVE 方法，無法重命名</string>
+    <string name="restore_backup">恢復備份</string>
+    <string name="sure_restore_backup">確定恢復此備份嗎？當前數據將被覆蓋。</string>
     <string name="day_background_too_dark">白天背景不能太暗</string>
     <string name="day_bottom_bar_too_dark">白天底欄不能太暗</string>
     <string name="night_background_too_light">夜間背景不能太亮</string>
@@ -851,6 +870,7 @@
     <string name="export_all">導出所有</string>
     <string name="complete">完成</string>
     <string name="show_unread">顯示未讀標誌</string>
+    <string name="show_book_name_gradient">書名漸變遮罩</string>
     <string name="use_default_cover">總是使用默認封面</string>
     <string name="use_default_cover_s">總是使用默認封面,唔顯示網路封面</string>
     <string name="title_font_size">字號</string>
@@ -1137,6 +1157,10 @@
     <string name="export_book">导出书籍</string>
     <string name="export_book_notification_content">正在导出(%1$s),还有%2$d本待导出</string>
     <string name="export_md">导出(MD)</string>
+    <string name="export_txt">导出TXT</string>
+    <string name="export_uncached_title">部分章节未缓存</string>
+    <string name="cache_now">现在缓存</string>
+    <string name="export_later">稍后再看</string>
     <string name="change_source_delay">换源间隔</string>
     <string name="change_source_progress">" 結果 %1$d, 當前進度 %2$d / %3$d: %4$s"</string>
     <string name="open_book_info_by_click_title">点击书名打开详情</string>
@@ -1212,8 +1236,6 @@
     <string name="hide_manga_title">隐藏漫画列表标题</string>
     <string name="refresh_explore">刷新发现</string>
     <string name="padding_display_cutouts">填充刘海区域</string>
-    <string name="system_media_control_compatibility_change">系統媒體控件相容性更改</string>
-    <string name="system_media_control_compatibility_change_summary">當鎖屏不顯示系統媒體控件時可以嘗試開啟，比如 OneUI7.0 或 vivo 等</string>
     <string name="read_aloud_pause_resume">朗讀暫停/繼續</string>
     <string name="manga_epaper">墨水屏</string>
     <string name="manga_epaper_stting">墨水屏设置</string>
@@ -1224,4 +1246,8 @@
     <string name="auto_check_new_backup_t">自动检查新备份</string>
     <string name="auto_check_new_backup_s">打开软件时检查是否有新备份，有新备份时提示是否更新</string>
     <string name="sys_image_picker">系统图片选择器</string>
+    <string name="hide_rich_media_entry">隱藏影片/漫畫/音樂入口</string>
+    <string name="hide_rich_media_entry_summary">隱藏書架、詳情頁和 RSS 中的影片、漫畫、音訊播放入口；不影響 TTS 聽書</string>
+    <string name="read_record_entry">閱讀記錄（歷史）</string>
+    <string name="read_record_entry_summary">原版列表檢視：查看每本書的閱讀時長，長按可刪除單本記錄</string>
 </resources>

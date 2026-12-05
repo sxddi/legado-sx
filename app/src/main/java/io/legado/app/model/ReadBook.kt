@@ -2,6 +2,7 @@ package io.legado.app.model
 
 import io.legado.app.constant.AppLog
 import io.legado.app.constant.EventBus
+import io.legado.app.constant.PreferKey
 import io.legado.app.constant.PageAnim.scrollPageAnim
 import io.legado.app.data.appDb
 import io.legado.app.data.entities.Book
@@ -30,6 +31,7 @@ import io.legado.app.service.CacheBookService
 import io.legado.app.ui.book.read.page.entities.TextChapter
 import io.legado.app.ui.book.read.page.provider.ChapterProvider
 import io.legado.app.ui.book.read.page.provider.LayoutProgressListener
+import io.legado.app.utils.getPrefBoolean
 import io.legado.app.utils.postEvent
 import io.legado.app.utils.stackTraceStr
 import io.legado.app.utils.toastOnUi
@@ -59,19 +61,20 @@ import kotlin.math.min
 
 @Suppress("MemberVisibilityCanBePrivate")
 object ReadBook : CoroutineScope by MainScope() {
-    var book: Book? = null
+    @Volatile var book: Book? = null
     var callBack: CallBack? = null
     var inBookshelf = false
-    var chapterSize = 0
-    var simulatedChapterSize = 0
-    var durChapterIndex = 0
-    var durChapterPos = 0
-    var isLocalBook = true
-    var chapterChanged = false
-    var prevTextChapter: TextChapter? = null
-    var curTextChapter: TextChapter? = null
-    var nextTextChapter: TextChapter? = null
-    var bookSource: BookSource? = null
+    @Volatile var chapterSize = 0
+    @Volatile var simulatedChapterSize = 0
+    @Volatile var durChapterIndex = 0
+    @Volatile var durChapterPos = 0
+    @Volatile var showBookplate = 0 // -1 for start, 1 for end, 0 for none
+    @Volatile var isLocalBook = true
+    @Volatile var chapterChanged = false
+    @Volatile var prevTextChapter: TextChapter? = null
+    @Volatile var curTextChapter: TextChapter? = null
+    @Volatile var nextTextChapter: TextChapter? = null
+    @Volatile var bookSource: BookSource? = null
     var msg: String? = null
     private val loadingChapters = arrayListOf<Int>()
     private val readRecord = ReadRecord()
@@ -79,18 +82,18 @@ object ReadBook : CoroutineScope by MainScope() {
     private val prevChapterLoadingLock = Mutex()
     private val curChapterLoadingLock = Mutex()
     private val nextChapterLoadingLock = Mutex()
-    var readStartTime: Long = System.currentTimeMillis()
+    @Volatile var readStartTime: Long = System.currentTimeMillis()
 
     /* 跳转进度前进度记录 */
-    var lastBookProgress: BookProgress? = null
+    @Volatile var lastBookProgress: BookProgress? = null
 
     /* web端阅读进度记录 */
-    var webBookProgress: BookProgress? = null
+    @Volatile var webBookProgress: BookProgress? = null
 
     var preDownloadTask: Job? = null
     val downloadedChapters = hashSetOf<Int>()
     val downloadFailChapters = hashMapOf<Int, Int>()
-    var contentProcessor: ContentProcessor? = null
+    @Volatile var contentProcessor: ContentProcessor? = null
     val downloadScope = CoroutineScope(SupervisorJob() + IO)
     val preDownloadSemaphore = Semaphore(2)
     val executor = globalExecutor
@@ -109,6 +112,8 @@ object ReadBook : CoroutineScope by MainScope() {
         contentProcessor = ContentProcessor.get(book)
         durChapterIndex = book.durChapterIndex
         durChapterPos = book.durChapterPos
+        showBookplate = if (durChapterIndex == 0 && durChapterPos == 0
+            && appCtx.getPrefBoolean(PreferKey.showBookplate, true)) -1 else 0
         isLocalBook = book.isLocal
         clearTextChapter()
         callBack?.upContent()
@@ -283,10 +288,10 @@ object ReadBook : CoroutineScope by MainScope() {
     }
 
     fun upReadTime() {
+        if (!AppConfig.enableReadRecord) {
+            return
+        }
         executor.execute {
-            if (!AppConfig.enableReadRecord) {
-                return@execute
-            }
             readRecord.readTime = readRecord.readTime + System.currentTimeMillis() - readStartTime
             readStartTime = System.currentTimeMillis()
             readRecord.lastRead = System.currentTimeMillis()
@@ -542,9 +547,11 @@ object ReadBook : CoroutineScope by MainScope() {
         loadContent(durChapterIndex - 1, resetPageOffset = resetPageOffset)
     }
 
-    fun loadOrUpContent() {
+    fun loadOrUpContent(success: (() -> Unit)? = null) {
         if (curTextChapter == null) {
-            loadContent(durChapterIndex)
+            loadContent(durChapterIndex) {
+                success?.invoke()
+            }
         } else {
             callBack?.upContent()
         }
@@ -704,9 +711,10 @@ object ReadBook : CoroutineScope by MainScope() {
         chapterLoadingJobs[chapter.index]?.cancel()
         val job = Coroutine.async(this, start = CoroutineStart.LAZY) {
             val contentProcessor = ContentProcessor.get(book.name, book.origin)
-            val displayTitle = chapter.getDisplayTitle(
-                contentProcessor.getTitleReplaceRules(),
-                book.getUseReplaceRule()
+            val displayTitle = contentProcessor.getDisplayTitleWithHighlight(
+                chapter,
+                book.getUseReplaceRule(),
+                book.toReplaceBook()
             )
             val contents = contentProcessor
                 .getContent(book, chapter, content, includeTitle = false)
@@ -792,9 +800,10 @@ object ReadBook : CoroutineScope by MainScope() {
         }
         kotlin.runCatching {
             val contentProcessor = ContentProcessor.get(book.name, book.origin)
-            val displayTitle = chapter.getDisplayTitle(
-                contentProcessor.getTitleReplaceRules(),
-                book.getUseReplaceRule()
+            val displayTitle = contentProcessor.getDisplayTitleWithHighlight(
+                chapter,
+                book.getUseReplaceRule(),
+                book.toReplaceBook()
             )
             val contents = contentProcessor
                 .getContent(book, chapter, content, includeTitle = false)
@@ -860,6 +869,9 @@ object ReadBook : CoroutineScope by MainScope() {
         }
     }
 
+    /**
+     * 预下载时，章节已完，更新目录
+     */
     @Synchronized
     fun upToc() {
         val bookSource = bookSource ?: return
@@ -899,11 +911,12 @@ object ReadBook : CoroutineScope by MainScope() {
     }
 
     fun saveRead(pageChanged: Boolean = false) {
+        val book = book ?: return
         executor.execute {
             kotlin.runCatching {
-                val book = book ?: return@execute
                 book.lastCheckCount = 0
-                book.durChapterTime = System.currentTimeMillis()
+                val durTime = System.currentTimeMillis()
+                book.durChapterTime = durTime
                 val chapterChanged = book.durChapterIndex != durChapterIndex
                 book.durChapterIndex = durChapterIndex
                 book.durChapterPos = durChapterPos
@@ -911,11 +924,13 @@ object ReadBook : CoroutineScope by MainScope() {
                     appDb.bookChapterDao.getChapter(book.bookUrl, durChapterIndex)?.let {
                         book.durChapterTitle = it.getDisplayTitle(
                             ContentProcessor.get(book.name, book.origin).getTitleReplaceRules(),
-                            book.getUseReplaceRule()
+                            book.getUseReplaceRule(),
+                            replaceBook = book.toReplaceBook()
                         )
+                        SourceCallBack.callBackBook(SourceCallBack.SAVE_READ, bookSource, book, it, durTime.toString())
                     }
                 }
-                appDb.bookDao.update(book)
+                book.update()
             }.onFailure {
                 AppLog.put("保存书籍阅读进度信息出错\n$it", it)
             }
@@ -1049,6 +1064,11 @@ object ReadBook : CoroutineScope by MainScope() {
         fun sureNewProgress(progress: BookProgress)
 
         fun cancelSelect()
+
+        /**
+         * 书籍读到末尾时回调
+         */
+        fun onBookEnd()
     }
 
 }

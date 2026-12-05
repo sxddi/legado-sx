@@ -73,8 +73,14 @@ val Context.backgroundColor: Int
 val Context.bottomBackground: Int
     get() = ThemeStore.bottomBackground(this)
 
+val Context.cardBackground: Int
+    get() = ThemeStore.cardBackground(this)
+
 val Context.primaryTextColor: Int
     get() = getPrimaryTextColor(isDarkTheme)
+
+val Context.transparentNavBar: Boolean
+    get() = ThemeStore.transparentNavBar(this)
 
 val Context.secondaryTextColor: Int
     get() = getSecondaryTextColor(isDarkTheme)
@@ -142,7 +148,16 @@ val Context.elevation: Float
 val Context.filletBackground: GradientDrawable
     get() {
         val background = GradientDrawable()
-        background.cornerRadius = 3f.dpToPx()
+        background.cornerRadius = 16f.dpToPx()
+        background.setColor(backgroundColor)
+        return background
+    }
+
+val Context.bottomSheetBackground: GradientDrawable
+    get() {
+        val background = GradientDrawable()
+        val r = 20f.dpToPx()
+        background.cornerRadii = floatArrayOf(r, r, r, r, 0f, 0f, 0f, 0f)
         background.setColor(backgroundColor)
         return background
     }

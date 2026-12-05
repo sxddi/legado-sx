@@ -12,6 +12,7 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.isGone
 import androidx.core.view.isInvisible
 import io.legado.app.R
+import io.legado.app.data.entities.BookThought
 import io.legado.app.constant.AppConst.timeFormat
 import io.legado.app.data.entities.Bookmark
 import io.legado.app.databinding.ViewBookPageBinding
@@ -62,6 +63,10 @@ class PageView(context: Context) : FrameLayout(context) {
             val h1 = if (binding.vwStatusBar.isGone) 0 else binding.vwStatusBar.height
             val h2 = if (binding.llHeader.isGone) 0 else binding.llHeader.height
             return h1 + h2 + binding.vwRoot.paddingTop
+        }
+    val imgBgPaddingStart: Int
+        get() {
+            return binding.vwRoot.paddingStart
         }
 
     init {
@@ -134,6 +139,10 @@ class PageView(context: Context) : FrameLayout(context) {
     }
 
     fun upPaddingDisplayCutouts() {
+        if (ReadBookConfig.isNineBgImg) {
+            ViewCompat.setOnApplyWindowInsetsListener(binding.vwRoot, null)
+            return
+        }
         if (AppConfig.paddingDisplayCutouts) {
             binding.vwRoot.setOnApplyWindowInsetsListenerCompat { _, windowInsets ->
                 val insets = windowInsets.getInsets(WindowInsetsCompat.Type.displayCutout())
@@ -352,7 +361,12 @@ class PageView(context: Context) : FrameLayout(context) {
     @SuppressLint("SetTextI18n")
     fun setProgress(textPage: TextPage) = textPage.apply {
         tvBookName?.setTextIfNotEqual(ReadBook.book?.name)
-        tvTitle?.setTextIfNotEqual(textPage.title)
+        val titleText = if (title.contains("<") && title.contains(">")) {
+            androidx.core.text.HtmlCompat.fromHtml(title, androidx.core.text.HtmlCompat.FROM_HTML_MODE_COMPACT).toString()
+        } else {
+            title
+        }
+        tvTitle?.setTextIfNotEqual(titleText)
         val readProgress = readProgress
         tvTotalProgress?.setTextIfNotEqual(readProgress)
         tvTotalProgress1?.setTextIfNotEqual("${chapterIndex.plus(1)}/${chapterSize}")
@@ -399,7 +413,7 @@ class PageView(context: Context) : FrameLayout(context) {
      * @return true:已处理, false:未处理
      */
     fun onClick(x: Float, y: Float): Boolean {
-        return binding.contentTextView.click(x, y - headerHeight)
+        return binding.contentTextView.click(x - imgBgPaddingStart, y - headerHeight)
     }
 
     /**
@@ -409,7 +423,7 @@ class PageView(context: Context) : FrameLayout(context) {
         x: Float, y: Float,
         select: (textPos: TextPos) -> Unit,
     ) {
-        return binding.contentTextView.longPress(x, y - headerHeight, select)
+        return binding.contentTextView.longPress(x - imgBgPaddingStart, y - headerHeight, select)
     }
 
     /**
@@ -419,7 +433,7 @@ class PageView(context: Context) : FrameLayout(context) {
         x: Float, y: Float,
         select: (textPos: TextPos) -> Unit,
     ) {
-        return binding.contentTextView.selectText(x, y - headerHeight, select)
+        return binding.contentTextView.selectText(x - imgBgPaddingStart, y - headerHeight, select)
     }
 
     fun getCurVisiblePage(): TextPage {
@@ -436,7 +450,7 @@ class PageView(context: Context) : FrameLayout(context) {
     }
 
     fun selectStartMove(x: Float, y: Float) {
-        binding.contentTextView.selectStartMove(x, y - headerHeight)
+        binding.contentTextView.selectStartMove(x - imgBgPaddingStart, y - headerHeight)
     }
 
     fun selectStartMoveIndex(
@@ -452,7 +466,7 @@ class PageView(context: Context) : FrameLayout(context) {
     }
 
     fun selectEndMove(x: Float, y: Float) {
-        binding.contentTextView.selectEndMove(x, y - headerHeight)
+        binding.contentTextView.selectEndMove(x - imgBgPaddingStart, y - headerHeight)
     }
 
     fun selectEndMoveIndex(
@@ -489,6 +503,10 @@ class PageView(context: Context) : FrameLayout(context) {
 
     fun createBookmark(): Bookmark? {
         return binding.contentTextView.createBookmark()
+    }
+
+    fun createThought(): BookThought? {
+        return binding.contentTextView.createThought()
     }
 
     fun relativePage(relativePagePos: Int): TextPage {

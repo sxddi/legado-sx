@@ -3,7 +3,6 @@ package io.legado.app.base
 import android.annotation.SuppressLint
 import android.content.Context
 import android.content.res.Configuration
-import android.graphics.drawable.BitmapDrawable
 import android.os.Build
 import android.os.Bundle
 import android.util.AttributeSet
@@ -28,6 +27,7 @@ import io.legado.app.lib.theme.primaryColor
 import io.legado.app.ui.widget.TitleBar
 import io.legado.app.utils.ColorUtils
 import io.legado.app.utils.applyBackgroundTint
+import io.legado.app.utils.applyCardBackground
 import io.legado.app.utils.applyOpenTint
 import io.legado.app.utils.applyTint
 import io.legado.app.utils.disableAutoFill
@@ -39,13 +39,13 @@ import io.legado.app.utils.setStatusBarColorAuto
 import io.legado.app.utils.toastOnUi
 import io.legado.app.utils.windowSize
 
-
 abstract class BaseActivity<VB : ViewBinding>(
     val fullScreen: Boolean = true,
     private val theme: Theme = Theme.Auto,
     private val toolBarTheme: Theme = Theme.Auto,
     private val transparent: Boolean = false,
-    private val imageBg: Boolean = true
+    private val imageBg: Boolean = true,
+    private val showOpenMenuIcon: Boolean = true
 ) : AppCompatActivity() {
 
     protected abstract val binding: VB
@@ -83,9 +83,10 @@ abstract class BaseActivity<VB : ViewBinding>(
         super.onCreate(savedInstanceState)
         setupSystemBar()
         setContentView(binding.root)
+        findViewById<View>(android.R.id.content).applyBackgroundTint(backgroundColor)
         upBackgroundImage()
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
-            findViewById<TitleBar>(R.id.title_bar)
+            (findViewById(R.id.title_bar) as? TitleBar)
                 ?.onMultiWindowModeChanged(isInMultiWindowMode, fullScreen)
         }
         onBackPressedDispatcher.addCallback(this) {
@@ -98,14 +99,14 @@ abstract class BaseActivity<VB : ViewBinding>(
     @RequiresApi(Build.VERSION_CODES.O)
     override fun onMultiWindowModeChanged(isInMultiWindowMode: Boolean, newConfig: Configuration) {
         super.onMultiWindowModeChanged(isInMultiWindowMode, newConfig)
-        findViewById<TitleBar>(R.id.title_bar)
+        (findViewById<View>(R.id.title_bar) as? TitleBar)
             ?.onMultiWindowModeChanged(isInMultiWindowMode, fullScreen)
         setupSystemBar()
     }
 
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
-        findViewById<TitleBar>(R.id.title_bar)
+        (findViewById<View>(R.id.title_bar) as? TitleBar)
             ?.onMultiWindowModeChanged(isInMultiWindow, fullScreen)
         setupSystemBar()
     }
@@ -119,7 +120,7 @@ abstract class BaseActivity<VB : ViewBinding>(
     }
 
     override fun onMenuOpened(featureId: Int, menu: Menu): Boolean {
-        menu.applyOpenTint(this)
+        menu.applyOpenTint(this, showOpenMenuIcon)
         return super.onMenuOpened(featureId, menu)
     }
 
@@ -138,34 +139,26 @@ abstract class BaseActivity<VB : ViewBinding>(
     open fun initTheme() {
         when (theme) {
             Theme.Transparent -> setTheme(R.style.AppTheme_Transparent)
-            Theme.Dark -> {
-                setTheme(R.style.AppTheme_Dark)
-                window.decorView.applyBackgroundTint(backgroundColor)
-            }
-
-            Theme.Light -> {
-                setTheme(R.style.AppTheme_Light)
-                window.decorView.applyBackgroundTint(backgroundColor)
-            }
-
+            Theme.Dark -> setTheme(R.style.AppTheme_Dark)
+            Theme.Light -> setTheme(R.style.AppTheme_Light)
             else -> {
                 if (ColorUtils.isColorLight(primaryColor)) {
                     setTheme(R.style.AppTheme_Light)
                 } else {
                     setTheme(R.style.AppTheme_Dark)
                 }
-                window.decorView.applyBackgroundTint(backgroundColor)
             }
         }
+        applyCardBackground()
     }
 
     open fun upBackgroundImage() {
         if (imageBg) {
             try {
-                ThemeConfig.getBgImage(this, windowManager.windowSize)?.let {
-                    window.decorView.background = BitmapDrawable(resources, it)
+                ThemeConfig.getBgImage(this, windowManager.windowSize)?.let { drawable ->
+                    findViewById<View>(android.R.id.content).background = drawable
                 }
-            } catch (e: OutOfMemoryError) {
+            } catch (_: OutOfMemoryError) {
                 toastOnUi("背景图片太大,内存溢出")
             } catch (e: Exception) {
                 AppLog.put("加载背景出错\n${e.localizedMessage}", e)

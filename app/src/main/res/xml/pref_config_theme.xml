@@ -101,9 +101,37 @@
             app:cpv_dialogType="preset"
             app:iconSpaceReserved="false" />
 
+        <io.legado.app.lib.prefs.ColorPreference
+            android:defaultValue="@color/md3_surfaceContainer"
+            android:key="colorCardBackground"
+            android:summary="设置 MD3 卡片底色"
+            android:title="卡片底色"
+            app:cpv_dialogType="preset"
+            app:iconSpaceReserved="false" />
+
+        <io.legado.app.lib.prefs.SeekBarPreference
+            android:clickable="false"
+            android:defaultValue="100"
+            android:key="cardBackgroundAlpha"
+            android:summary="调整卡片底色透明度"
+            android:title="卡片透明度"
+            app:MaxValue="100"
+            app:MinValue="0"
+            app:allowDividerAbove="false"
+            app:allowDividerBelow="false"
+            app:iconSpaceReserved="false"
+            app:selectable="false" />
+
         <io.legado.app.lib.prefs.Preference
             android:key="backgroundImage"
             android:title="@string/background_image" />
+
+        <io.legado.app.lib.prefs.SwitchPreference
+            android:defaultValue="false"
+            android:key="transparentNavBar"
+            android:summary="@string/day_nav_bar_immersion"
+            android:title="@string/immersion_nav_bar"
+            app:iconSpaceReserved="false" />
 
         <io.legado.app.lib.prefs.Preference
             android:key="saveDayTheme"
@@ -155,9 +183,37 @@
             app:cpv_dialogType="preset"
             app:iconSpaceReserved="false" />
 
+        <io.legado.app.lib.prefs.ColorPreference
+            android:defaultValue="@color/md3_surfaceContainer"
+            android:key="colorCardBackgroundNight"
+            android:summary="设置夜间 MD3 卡片底色"
+            android:title="卡片底色"
+            app:cpv_dialogType="preset"
+            app:iconSpaceReserved="false" />
+
+        <io.legado.app.lib.prefs.SeekBarPreference
+            android:clickable="false"
+            android:defaultValue="100"
+            android:key="cardBackgroundNightAlpha"
+            android:summary="调整夜间卡片底色透明度"
+            android:title="卡片透明度"
+            app:MaxValue="100"
+            app:MinValue="0"
+            app:allowDividerAbove="false"
+            app:allowDividerBelow="false"
+            app:iconSpaceReserved="false"
+            app:selectable="false" />
+
         <io.legado.app.lib.prefs.Preference
             android:key="backgroundImageNight"
             android:title="@string/background_image" />
+
+        <io.legado.app.lib.prefs.SwitchPreference
+            android:defaultValue="false"
+            android:key="transparentNavBarNight"
+            android:summary="@string/night_nav_bar_immersion"
+            android:title="@string/immersion_nav_bar"
+            app:iconSpaceReserved="false" />
 
         <io.legado.app.lib.prefs.Preference
             android:key="saveNightTheme"
@@ -165,6 +221,62 @@
             android:title="@string/save_theme_config"
             app:allowDividerAbove="false"
             app:allowDividerBelow="false"
+            app:iconSpaceReserved="false" />
+
+    </io.legado.app.lib.prefs.PreferenceCategory>
+
+    <io.legado.app.lib.prefs.PreferenceCategory
+        android:key="bookshelfTagCategory"
+        android:title="@string/read_iteration_tag_color"
+        app:allowDividerAbove="true"
+        app:allowDividerBelow="false"
+        app:iconSpaceReserved="false"
+        app:layout="@layout/view_preference_category">
+
+        <io.legado.app.lib.prefs.ColorPreference
+            android:defaultValue="0xCCB5451B"
+            android:key="readIterationTagColor"
+            android:summary="@string/read_iteration_tag_color_summary"
+            android:title="@string/read_iteration_tag_color"
+            app:cpv_dialogType="preset"
+            app:iconSpaceReserved="false" />
+
+        <io.legado.app.lib.prefs.ColorPreference
+            android:defaultValue="0xFF050505"
+            android:key="readIterationTagColorNight"
+            android:summary="@string/read_iteration_tag_color_summary"
+            android:title="阅读状态栏标签颜色(夜间)"
+            app:cpv_dialogType="preset"
+            app:iconSpaceReserved="false" />
+
+    </io.legado.app.lib.prefs.PreferenceCategory>
+
+    <io.legado.app.lib.prefs.PreferenceCategory
+        android:key="bottomIconCategory"
+        android:title="@string/bottom_icon_style"
+        app:allowDividerAbove="true"
+        app:allowDividerBelow="false"
+        app:iconSpaceReserved="false"
+        app:layout="@layout/view_preference_category">
+
+        <io.legado.app.lib.prefs.Preference
+            android:key="bottomIconBookshelf"
+            android:title="@string/bottom_icon_bookshelf"
+            app:iconSpaceReserved="false" />
+
+        <io.legado.app.lib.prefs.Preference
+            android:key="bottomIconExplore"
+            android:title="@string/bottom_icon_explore"
+            app:iconSpaceReserved="false" />
+
+        <io.legado.app.lib.prefs.Preference
+            android:key="bottomIconRss"
+            android:title="@string/bottom_icon_rss"
+            app:iconSpaceReserved="false" />
+
+        <io.legado.app.lib.prefs.Preference
+            android:key="bottomIconMy"
+            android:title="@string/bottom_icon_my"
             app:iconSpaceReserved="false" />
 
     </io.legado.app.lib.prefs.PreferenceCategory>

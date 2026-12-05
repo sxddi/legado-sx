@@ -2,18 +2,20 @@ package io.legado.app.ui.book.read.page.entities
 
 import android.annotation.SuppressLint
 import android.graphics.Canvas
+import android.graphics.DashPathEffect
 import android.graphics.Paint.FontMetrics
 import android.os.Build
+import android.text.TextPaint
 import androidx.annotation.Keep
 import io.legado.app.help.PaintPool
 import io.legado.app.help.book.isImage
 import io.legado.app.help.config.AppConfig
 import io.legado.app.help.config.ReadBookConfig
-import io.legado.app.lib.theme.ThemeStore
 import io.legado.app.model.ReadBook
 import io.legado.app.ui.book.read.page.ContentTextView
 import io.legado.app.ui.book.read.page.entities.TextPage.Companion.emptyTextPage
 import io.legado.app.ui.book.read.page.entities.column.BaseColumn
+import io.legado.app.ui.book.read.page.entities.column.TextBaseColumn
 import io.legado.app.ui.book.read.page.entities.column.TextColumn
 import io.legado.app.ui.book.read.page.provider.ChapterProvider
 import io.legado.app.utils.canvasrecorder.CanvasRecorderFactory
@@ -38,6 +40,7 @@ data class TextLine(
     val isTitle: Boolean = false,
     var isParagraphEnd: Boolean = false,
     var isImage: Boolean = false,
+    var isHtml: Boolean = false,
     var startX: Float = 0f,
     var indentSize: Int = 0,
     var extraLetterSpacing: Float = 0f,
@@ -76,6 +79,14 @@ data class TextLine(
         textColumns.add(column)
     }
 
+    fun addColumns(columns: Collection<BaseColumn>) {
+        onlyTextColumn = false
+        columns.forEach { column ->
+            column.textLine = this
+        }
+        textColumns.addAll(columns)
+    }
+
     fun getColumn(index: Int): BaseColumn {
         return textColumns.getOrElse(index) {
             textColumns.last()
@@ -100,7 +111,7 @@ data class TextLine(
         return y > lineTop + relativeOffset
                 && y < lineBottom + relativeOffset
                 && x >= lineStart
-                && x <= lineEnd
+                && x <= lineEnd + 20.dpToPx()
     }
 
     fun isTouchY(y: Float, relativeOffset: Float): Boolean {
@@ -170,9 +181,13 @@ data class TextLine(
             canvas.drawLine(lineStart + indentWidth, lineY, lineEnd, lineY, underlinePaint)
             PaintPool.recycle(underlinePaint)
         }
-        
-        if (ReadBookConfig.underline && !isImage && ReadBook.book?.isImage != true) {
-            drawUnderline(canvas)
+
+        drawThoughtUnderline(canvas)
+
+        val underlineMode = ReadBookConfig.underlineMode
+        if (underlineMode == 0) return
+        if (!isImage && ReadBook.book?.isImage != true) {
+            drawUnderline(canvas, underlineMode)
         }
     }
 
@@ -184,7 +199,7 @@ data class TextLine(
             ChapterProvider.contentPaint
         }
         val textColor = if (isReadAloud) {
-            ThemeStore.accentColor
+            ReadBookConfig.textAccentColor
         } else {
             ReadBookConfig.textColor
         }
@@ -215,15 +230,117 @@ data class TextLine(
     /**
      * 绘制下划线
      */
-    private fun drawUnderline(canvas: Canvas) {
-        val lineY = height - 1.dpToPx()
-        canvas.drawLine(
-            lineStart + indentWidth,
-            lineY,
-            lineEnd,
-            lineY,
-            ChapterProvider.contentPaint
-        )
+    private fun drawUnderline(canvas: Canvas, underlineMode: Int) {
+        val paint = ChapterProvider.contentPaint
+        val distance = (ChapterProvider.lineSpacingExtra * 10 - 11).coerceIn(-1f, 10f)
+        val lineY = height + distance.dpToPx()
+        if (underlineMode == 1) {
+            canvas.drawLine(
+                lineStart + indentWidth,
+                lineY,
+                lineEnd,
+                lineY,
+                paint
+            )
+        } else if (underlineMode == 2) { // 虚线
+            val dashPathEffect = DashPathEffect(floatArrayOf(10f, 10f), 0f)
+            val dashPath = TextPaint(paint)
+            dashPath.pathEffect = dashPathEffect
+            canvas.drawLine(
+                lineStart + indentWidth,
+                lineY,
+                lineEnd,
+                lineY,
+                dashPath
+            )
+        }
+    }
+
+    private fun drawThoughtUnderline(canvas: Canvas) {
+        val lineY = height + (ChapterProvider.lineSpacingExtra * 10 - 11).coerceIn(-1f, 10f).dpToPx()
+        var start = -1f
+        var end = -1f
+        var lastRight = -1f
+        var currentPaint: TextPaint? = null
+        var currentStyle: ThoughtUnderlineStyle? = null
+
+        fun flushSegment() {
+            if (start >= 0f && currentPaint != null) {
+                canvas.drawLine(start, lineY, end, lineY, currentPaint!!)
+            }
+            start = -1f
+            end = -1f
+            lastRight = -1f
+            currentPaint = null
+            currentStyle = null
+        }
+
+        fun getPaintForStyle(style: ThoughtUnderlineStyle): TextPaint {
+            val color = if (style.color.isNotEmpty()) {
+                try {
+                    android.graphics.Color.parseColor(style.color)
+                } catch (_: Exception) {
+                    ReadBookConfig.textAccentColor
+                }
+            } else {
+                ReadBookConfig.textAccentColor
+            }
+            val strokeWidthPx = style.weight.dpToPx()
+            val paint = TextPaint(ChapterProvider.contentPaint).apply {
+                this.color = color
+                strokeWidth = strokeWidthPx
+            }
+            when (style.style) {
+                1 -> { // 实线
+                    paint.pathEffect = null
+                }
+                2 -> { // 虚线
+                    paint.pathEffect = DashPathEffect(floatArrayOf(10f, 10f), 0f)
+                }
+                4 -> { // 点线
+                    paint.pathEffect = DashPathEffect(floatArrayOf(2f, 8f), 0f)
+                }
+                else -> { // 默认虚线
+                    paint.pathEffect = DashPathEffect(floatArrayOf(10f, 10f), 0f)
+                }
+            }
+            return paint
+        }
+
+        val defaultStyle = ThoughtUnderlineStyle()
+
+        for (column in columns) {
+            val thoughtText = (column as? TextBaseColumn)?.thoughtText
+            val columnStyle = (column as? TextBaseColumn)?.thoughtStyle ?: defaultStyle
+            if (thoughtText.isNullOrEmpty()) {
+                flushSegment()
+                continue
+            }
+            // 样式变化时刷新当前段
+            if (currentStyle != columnStyle) {
+                flushSegment()
+                currentStyle = columnStyle
+                currentPaint = getPaintForStyle(columnStyle)
+            }
+            if (start < 0f) {
+                start = column.start
+                end = column.end
+                lastRight = column.end
+                continue
+            }
+            if (column.start - lastRight > 1f) {
+                flushSegment()
+                currentStyle = columnStyle
+                currentPaint = getPaintForStyle(columnStyle)
+                start = column.start
+                end = column.end
+                lastRight = column.end
+                continue
+            }
+            end = column.end
+            lastRight = column.end
+        }
+        flushSegment()
     }
 
     fun checkFastDraw(): Boolean {
@@ -249,10 +366,23 @@ data class TextLine(
         canvasRecorder.recycle()
     }
 
+    /**
+     * 思考下划线样式
+     * @param style 0=默认(跟随强调色虚线), 1=实线, 2=虚线, 3=曲线, 4=点线
+     * @param weight 线宽(dp)
+     * @param color 颜色(空=跟随强调色)
+     */
+    data class ThoughtUnderlineStyle(
+        val style: Int = 0,
+        val weight: Float = 2.5f,
+        val color: String = ""
+    )
+
     @SuppressLint("NewApi")
     companion object {
         val emptyTextLine = TextLine()
         private val atLeastApi26 = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
+        val atLeastApi28 = Build.VERSION.SDK_INT >= Build.VERSION_CODES.P
         private val atLeastApi35 = Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM
         private val wordSpacingWorking by lazy {
             // issue 3785 3846

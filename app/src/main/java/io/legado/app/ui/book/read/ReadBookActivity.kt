@@ -16,9 +16,9 @@ import androidx.activity.addCallback
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.widget.PopupMenu
-import androidx.core.net.toUri
 import androidx.core.view.get
 import androidx.core.view.size
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import com.jaredrummler.android.colorpicker.ColorPickerDialogListener
 import io.legado.app.BuildConfig
@@ -27,6 +27,7 @@ import io.legado.app.constant.AppConst
 import io.legado.app.constant.AppLog
 import io.legado.app.constant.BookType
 import io.legado.app.constant.EventBus
+import io.legado.app.help.config.ThemeConfig
 import io.legado.app.constant.PreferKey
 import io.legado.app.constant.Status
 import io.legado.app.data.appDb
@@ -34,6 +35,7 @@ import io.legado.app.data.entities.Book
 import io.legado.app.data.entities.BookChapter
 import io.legado.app.data.entities.BookProgress
 import io.legado.app.data.entities.BookSource
+import io.legado.app.data.entities.BookThought
 import io.legado.app.exception.NoStackTraceException
 import io.legado.app.help.AppWebDav
 import io.legado.app.help.IntentData
@@ -45,12 +47,15 @@ import io.legado.app.help.book.isEpub
 import io.legado.app.help.book.isLocal
 import io.legado.app.help.book.isLocalTxt
 import io.legado.app.help.book.isMobi
+import io.legado.app.help.book.ReadIterationHelper
 import io.legado.app.help.book.removeType
 import io.legado.app.help.book.update
 import io.legado.app.help.config.AppConfig
 import io.legado.app.help.config.ReadBookConfig
 import io.legado.app.help.config.ReadTipConfig
 import io.legado.app.help.coroutine.Coroutine
+import io.legado.app.help.readrecord.DetailedReadRecordLifecycleObserver
+import io.legado.app.help.readrecord.DetailedReadRecordTracker
 import io.legado.app.help.source.getSourceType
 import io.legado.app.help.storage.Backup
 import io.legado.app.lib.dialogs.SelectItem
@@ -62,6 +67,9 @@ import io.legado.app.model.ReadBook
 import io.legado.app.model.analyzeRule.AnalyzeRule
 import io.legado.app.model.analyzeRule.AnalyzeRule.Companion.setChapter
 import io.legado.app.model.analyzeRule.AnalyzeRule.Companion.setCoroutineContext
+import io.legado.app.utils.GSON
+import io.legado.app.utils.fromJsonObject
+import io.legado.app.utils.isJsonObject
 import io.legado.app.model.localBook.EpubFile
 import io.legado.app.model.localBook.MobiFile
 import io.legado.app.receiver.NetworkChangedListener
@@ -69,11 +77,13 @@ import io.legado.app.receiver.TimeBatteryReceiver
 import io.legado.app.service.BaseReadAloudService
 import io.legado.app.ui.about.AppLogDialog
 import io.legado.app.ui.book.bookmark.BookmarkDialog
+import io.legado.app.ui.book.thought.BookThoughtDialog
 import io.legado.app.ui.book.changesource.ChangeBookSourceDialog
 import io.legado.app.ui.book.changesource.ChangeChapterSourceDialog
 import io.legado.app.ui.book.info.BookInfoActivity
 import io.legado.app.ui.book.read.config.AutoReadDialog
 import io.legado.app.ui.book.read.config.BgTextConfigDialog.Companion.BG_COLOR
+import io.legado.app.ui.book.read.config.BgTextConfigDialog.Companion.TEXT_ACCENT_COLOR
 import io.legado.app.ui.book.read.config.BgTextConfigDialog.Companion.TEXT_COLOR
 import io.legado.app.ui.book.read.config.MoreConfigDialog
 import io.legado.app.ui.book.read.config.ReadAloudDialog
@@ -82,12 +92,16 @@ import io.legado.app.ui.book.read.config.TipConfigDialog.Companion.TIP_COLOR
 import io.legado.app.ui.book.read.config.TipConfigDialog.Companion.TIP_DIVIDER_COLOR
 import io.legado.app.ui.book.read.page.ContentTextView
 import io.legado.app.ui.book.read.page.ReadView
-import io.legado.app.ui.book.read.page.entities.PageDirection
+import io.legado.app.ui.book.read.page.entities.TextLine
 import io.legado.app.ui.book.read.page.entities.TextPage
+import io.legado.app.ui.book.read.page.entities.column.TextBaseColumn
+import io.legado.app.ui.book.read.page.delegate.ScrollPageDelegate
+import io.legado.app.ui.book.read.page.entities.PageDirection
 import io.legado.app.ui.book.read.page.provider.ChapterProvider
 import io.legado.app.ui.book.read.page.provider.LayoutProgressListener
 import io.legado.app.ui.book.searchContent.SearchContentActivity
 import io.legado.app.ui.book.searchContent.SearchResult
+import io.legado.app.model.SourceCallBack
 import io.legado.app.ui.book.source.edit.BookSourceEditActivity
 import io.legado.app.ui.book.toc.TocActivityResult
 import io.legado.app.ui.book.toc.rule.TxtTocRuleDialog
@@ -134,6 +148,10 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import androidx.core.net.toUri
+import com.script.rhino.runScriptWithContext
+import io.legado.app.model.analyzeRule.AnalyzeUrl.Companion.paramPattern
+import io.legado.app.ui.login.SourceLoginJsExtensions
 
 /**
  * 阅读界面
@@ -158,7 +176,7 @@ class ReadBookActivity : BaseReadBookActivity(),
     private val tocActivity =
         registerForActivityResult(TocActivityResult()) {
             it?.let {
-                viewModel.openChapter(it.first, it.second)
+                viewModel.openChapter(it[0] as Int, it[1] as Int)
             }
         }
     private val sourceEditActivity =
@@ -233,6 +251,7 @@ class ReadBookActivity : BaseReadBookActivity(),
     override val pageFactory get() = binding.readView.pageFactory
     override val pageDelegate get() = binding.readView.pageDelegate
     override val headerHeight: Int get() = binding.readView.curPage.headerHeight
+    override val imgBgPaddingStart: Int get() = binding.readView.curPage.imgBgPaddingStart
     private val nextPageDebounce by lazy { Debounce { keyPage(PageDirection.NEXT) } }
     private val prevPageDebounce by lazy { Debounce { keyPage(PageDirection.PREV) } }
     private var bookChanged = false
@@ -252,12 +271,20 @@ class ReadBookActivity : BaseReadBookActivity(),
     private val networkChangedListener by lazy {
         NetworkChangedListener(this)
     }
+    private val detailedReadRecordTracker by lazy {
+        DetailedReadRecordTracker { ReadBook.book?.name }
+    }
+    private val detailedReadRecordObserver by lazy {
+        DetailedReadRecordLifecycleObserver(detailedReadRecordTracker)
+    }
     private var justInitData: Boolean = false
+    private var lastUIMode: Int = Configuration.UI_MODE_NIGHT_UNDEFINED
     private var syncDialog: AlertDialog? = null
 
     @SuppressLint("ClickableViewAccessibility")
     override fun onActivityCreated(savedInstanceState: Bundle?) {
         super.onActivityCreated(savedInstanceState)
+        lifecycle.addObserver(detailedReadRecordObserver)
         binding.cursorLeft.setColorFilter(accentColor)
         binding.cursorRight.setColorFilter(accentColor)
         binding.cursorLeft.setOnTouchListener(this)
@@ -294,9 +321,17 @@ class ReadBookActivity : BaseReadBookActivity(),
 
     override fun onPostCreate(savedInstanceState: Bundle?) {
         super.onPostCreate(savedInstanceState)
+        lastUIMode = resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK
         viewModel.initReadBookConfig(intent)
         Looper.myQueue().addIdleHandler {
-            viewModel.initData(intent)
+            viewModel.initData(intent) {
+                // 初始化完成后检测书籍是否为已读完状态，若是则询问是否进行下一刷
+                val book = ReadBook.book ?: return@initData
+                if (ReadIterationHelper.isFinished(book) && ReadBook.inBookshelf
+                    && getPrefBoolean(PreferKey.readIterationPopup, true)) {
+                    showNextIterationDialog(book)
+                }
+            }
             false
         }
         justInitData = true
@@ -321,6 +356,18 @@ class ReadBookActivity : BaseReadBookActivity(),
         super.onConfigurationChanged(newConfig)
         upSystemUiVisibility()
         binding.readView.upStatusBar()
+        // 日夜间切换不再重建 Activity，改为本地重绘，
+        // 避免重建后重新走 initData 触发网络请求（断网时章节无法显示）
+        val uiModeMask = newConfig.uiMode and Configuration.UI_MODE_NIGHT_MASK
+        if (uiModeMask != lastUIMode && lastUIMode != Configuration.UI_MODE_NIGHT_UNDEFINED) {
+            lastUIMode = uiModeMask
+            ThemeConfig.applyTheme(this)
+            postEvent(EventBus.UP_CONFIG, arrayListOf(0, 1, 2, 6))
+            // 菜单（顶部标题栏 + 底部工具栏）的背景/文字色是构造时算好并缓存在字段里的，
+            // Activity 不重建就不会自动刷新，这里手动重新取色，避免要退出重进才变
+            binding.readMenu.reset()
+            binding.readMenu.runMenuOut()
+        }
     }
 
     override fun onTopResumedActivityChanged(isTopResumedActivity: Boolean) {
@@ -666,9 +713,9 @@ class ReadBookActivity : BaseReadBookActivity(),
                 LogUtils.d("onGenericMotionEvent", "axisValue = $axisValue")
                 // 获得垂直坐标上的滚动方向
                 if (axisValue < 0.0f) { // 滚轮向下滚
-                    mouseWheelPage(PageDirection.NEXT)
+                    mouseWheelPage(PageDirection.NEXT, axisValue)
                 } else { // 滚轮向上滚
-                    mouseWheelPage(PageDirection.PREV)
+                    mouseWheelPage(PageDirection.PREV, axisValue)
                 }
                 return true
             }
@@ -863,6 +910,49 @@ class ReadBookActivity : BaseReadBookActivity(),
                 return true
             }
 
+            R.id.menu_thought -> binding.readView.curPage.let {
+                val thought = it.createThought()
+                if (thought == null) {
+                    toastOnUi(R.string.cannot_empty)
+                } else {
+                    lifecycleScope.launch {
+                        val oldThoughts = withContext(IO) {
+                            appDb.bookThoughtDao.findByText(
+                                thought.bookName,
+                                thought.bookAuthor,
+                                thought.chapterIndex,
+                                thought.selectedText
+                            )
+                        }
+                        when (oldThoughts.size) {
+                            0 -> showDialogFragment(BookThoughtDialog(thought))
+                            1 -> showDialogFragment(BookThoughtDialog(oldThoughts.first(), 0))
+                            else -> {
+                                val options = arrayListOf<String>()
+                                options.add(getString(R.string.new_thought))
+                                oldThoughts.forEachIndexed { index, item ->
+                                    options.add(
+                                        getString(
+                                            R.string.select_thought_item,
+                                            index + 1,
+                                            item.thought.take(20)
+                                        )
+                                    )
+                                }
+                                selector(getString(R.string.select_thought), options) { _, index ->
+                                    if (index == 0) {
+                                        showDialogFragment(BookThoughtDialog(thought))
+                                    } else {
+                                        showDialogFragment(BookThoughtDialog(oldThoughts[index - 1], 0))
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                return true
+            }
+
             R.id.menu_replace -> {
                 val scopes = arrayListOf<String>()
                 ReadBook.book?.name?.let {
@@ -871,7 +961,7 @@ class ReadBookActivity : BaseReadBookActivity(),
                 ReadBook.bookSource?.bookSourceUrl?.let {
                     scopes.add(it)
                 }
-                val text = selectedText.lineSequence().joinToString("\n") { it.trim() }
+                val text = selectedText.lineSequence().map { it.trim() }.joinToString("\n")
                 replaceActivity.launch(
                     ReplaceEditActivity.startIntent(
                         this,
@@ -914,11 +1004,16 @@ class ReadBookActivity : BaseReadBookActivity(),
     /**
      * 鼠标滚轮翻页
      */
-    private fun mouseWheelPage(direction: PageDirection) {
+    private fun mouseWheelPage(direction: PageDirection, distance: Float) {
         if (menuLayoutIsVisible || !AppConfig.mouseWheelPage) {
             return
         }
-        keyPageDebounce(direction, mouseWheel = true, longPress = false)
+        if (binding.readView.isScroll) {
+            // 滚动视图时滚动,否则翻页
+            (binding.readView.pageDelegate as? ScrollPageDelegate)?.curPage?.scroll((distance * 50).toInt())
+        } else {
+            keyPageDebounce(direction, mouseWheel = true, longPress = false)
+        }
     }
 
     /**
@@ -1047,6 +1142,65 @@ class ReadBookActivity : BaseReadBookActivity(),
     }
 
     /**
+     * 实现 ReadBook.CallBack - 书籍读到末尾时弹窗
+     */
+    override fun onBookEnd() {
+        val book = ReadBook.book ?: return
+        if (!getPrefBoolean(PreferKey.readIterationPopup, true)) return
+        // 只处理奇数前的状态：0->1(读完), 2->3(二刷完), ... 即 readIteration 为偶数时
+        if (book.readIteration % 2 != 0) return
+        if (!ReadBook.inBookshelf) return
+        val iterNum = book.readIteration / 2
+        val title = when (iterNum) {
+            0 -> getString(R.string.mark_book_finished)
+            else -> {
+                val nthStr = iterNum + 1
+                "标记${when(nthStr) { 2->"二"; 3->"三"; 4->"四"; 5->"五"; else->"${nthStr}" }}刷完"
+            }
+        }
+        val message = when (iterNum) {
+            0 -> "已读完《${book.name}》，是否标记为已读完？"
+            else -> {
+                val nthStr = iterNum + 1
+                "已完成${when(nthStr) { 2->"二"; 3->"三"; 4->"四"; 5->"五"; else->"${nthStr}" }}刷，是否标记？"
+            }
+        }
+        runOnUiThread {
+            alert(title) {
+                setMessage(message)
+                yesButton {
+                    ReadIterationHelper.markAsFinished(book)
+                    postEvent(EventBus.UP_BOOKSHELF, book.bookUrl)
+                }
+                noButton()
+            }.show()
+        }
+    }
+
+    /**
+     * 弹出是否进行下一刷的弹窗
+     */
+    private fun showNextIterationDialog(book: Book) {
+        val nextIterNum = (book.readIteration + 3) / 2
+        val nthStr = when (nextIterNum) {
+            2 -> "二"; 3 -> "三"; 4 -> "四"; 5 -> "五"; 6 -> "六"; 7 -> "七"
+            else -> "${nextIterNum}"
+        }
+        alert("开始${nthStr}刷") {
+            setMessage("《${book.name}》已标记为读完，是否开始${nthStr}刷？")
+            yesButton {
+                ReadIterationHelper.moveToNextIteration(book)
+                // 跳转到第一页
+                ReadBook.openChapter(0, 0)
+                // 覆盖云端进度
+                ReadBook.uploadProgress()
+                postEvent(EventBus.UP_BOOKSHELF, book.bookUrl)
+            }
+            noButton()
+        }.show()
+    }
+
+    /**
      * 页面改变
      */
     override fun pageChanged() {
@@ -1158,7 +1312,27 @@ class ReadBookActivity : BaseReadBookActivity(),
             bookInfoActivity.launch {
                 putExtra("name", it.name)
                 putExtra("author", it.author)
+                // 传 bookUrl，确保详情页显示的就是当前正在读的这本
+                putExtra("bookUrl", it.bookUrl)
             }
+        }
+    }
+
+    override fun openChangeSource() {
+        ReadBook.book?.let {
+            showDialogFragment(ChangeBookSourceDialog(it.name, it.author))
+        }
+    }
+
+    override fun openChapterChangeSource() {
+        lifecycleScope.launch {
+            val book = ReadBook.book ?: return@launch
+            val chapter = appDb.bookChapterDao.getChapter(book.bookUrl, ReadBook.durChapterIndex)
+                ?: return@launch
+            binding.readMenu.runMenuOut()
+            showDialogFragment(
+                ChangeChapterSourceDialog(book.name, book.author, chapter.index, chapter.title)
+            )
         }
     }
 
@@ -1181,6 +1355,10 @@ class ReadBookActivity : BaseReadBookActivity(),
     /**
      * 打开搜索界面
      */
+    override fun openAiCompanion() {
+        startActivity<io.legado.app.ui.book.read.ai.AiChatActivity>()
+    }
+
     override fun openSearchActivity(searchWord: String?) {
         val book = ReadBook.book ?: return
         searchContentActivity.launch {
@@ -1214,6 +1392,26 @@ class ReadBookActivity : BaseReadBookActivity(),
      */
     override fun showMoreSetting() {
         showDialogFragment<MoreConfigDialog>()
+    }
+
+    override fun onClickRefresh() {
+        if (ReadBook.bookSource == null) {
+            upContent()
+        } else {
+            ReadBook.book?.let {
+                ReadBook.curTextChapter = null
+                binding.readView.upContent()
+                viewModel.refreshContentDur(it)
+            }
+        }
+    }
+
+    override fun onClickDownload() {
+        showDownloadDialog()
+    }
+
+    override fun onClickBack() {
+        finish()
     }
 
     override fun showSearchSetting() {
@@ -1265,8 +1463,7 @@ class ReadBookActivity : BaseReadBookActivity(),
     override fun showLogin() {
         ReadBook.bookSource?.let {
             startActivity<SourceLoginActivity> {
-                putExtra("type", "bookSource")
-                putExtra("key", it.bookSourceUrl)
+                putExtra("bookType", BookType.text)
             }
         }
     }
@@ -1289,11 +1486,18 @@ class ReadBookActivity : BaseReadBookActivity(),
                     if (payAction.isNullOrBlank()) {
                         throw NoStackTraceException("no pay action")
                     }
-                    val analyzeRule = AnalyzeRule(book, source)
-                    analyzeRule.setCoroutineContext(coroutineContext)
-                    analyzeRule.setBaseUrl(chapter.url)
-                    analyzeRule.setChapter(chapter)
-                    analyzeRule.evalJS(payAction).toString()
+                    val java = SourceLoginJsExtensions(this@ReadBookActivity, source, BookType.text)
+                    runScriptWithContext {
+                        source.evalJS(payAction) {
+                            put("java", java)
+                            put("book", book)
+                            put("chapter", chapter)
+                            put("title", chapter.title)
+                            put("baseUrl", chapter.url)
+                            put("result", null)
+                            put("src", null)
+                        }.toString()
+                    }
                 }.onSuccess(IO) {
                     if (it.isAbsUrl()) {
                         startActivity<WebViewActivity> {
@@ -1319,6 +1523,107 @@ class ReadBookActivity : BaseReadBookActivity(),
             noButton()
         }
     }
+
+    /**
+     * 点击图片
+     */
+    override fun oldClickImg(src: String): Boolean {
+        val urlMatcher = paramPattern.matcher(src)
+        if (urlMatcher.find()) {
+            val urlOptionStr = src.substring(urlMatcher.end())
+            val urlOptionMap = GSON.fromJsonObject<Map<String, String>>(urlOptionStr).getOrNull()
+            val click = urlOptionMap?.get("click")
+            if (click != null) {
+                Coroutine.async(lifecycleScope,IO) {
+                    val source = ReadBook.bookSource ?: return@async
+                    val java = SourceLoginJsExtensions(this@ReadBookActivity, source, BookType.text)
+                    val book = ReadBook.book ?: return@async
+                    val chapter = appDb.bookChapterDao.getChapter(book.bookUrl, ReadBook.durChapterIndex) ?: throw Exception("no find chapter")
+                    runScriptWithContext {
+                        source.evalJS(click) {
+                            put("java", java)
+                            put("book", book)
+                            put("chapter", chapter)
+                            put("result", src)
+                        }
+                    }
+                }.onError {
+                    AppLog.put("执行图片链接click键值出错\n${it.localizedMessage}", it, true)
+                }
+                return true
+            }
+            val jsStr = urlOptionMap?.get("js") ?: return false
+            Coroutine.async(lifecycleScope, IO) {
+                val source = ReadBook.bookSource ?: return@async
+                val book = ReadBook.book ?: return@async
+                val chapter = appDb.bookChapterDao.getChapter(book.bookUrl, ReadBook.durChapterIndex) ?: throw Exception("no find chapter")
+                val urlNoOption = src.take(urlMatcher.start())
+                AnalyzeRule(book, source).apply {
+                    setCoroutineContext(coroutineContext)
+                    setBaseUrl(chapter.url)
+                    setChapter(chapter)
+                    evalJS(jsStr, urlNoOption)
+                }
+            }.onError {
+                AppLog.put("执行图片链接js键值出错\n${it.localizedMessage}", it, true)
+            }
+            return true
+        }
+        return false
+    }
+
+    override fun clickImg(click: String, src: String) {
+        Coroutine.async(lifecycleScope,IO) {
+            val source = ReadBook.bookSource ?: return@async
+            val java = SourceLoginJsExtensions(this@ReadBookActivity, source, BookType.text)
+            val book = ReadBook.book ?: return@async
+            val chapter = appDb.bookChapterDao.getChapter(book.bookUrl, ReadBook.durChapterIndex) ?: throw Exception("no find chapter")
+            runScriptWithContext {
+                source.evalJS(click) {
+                    put("java", java)
+                    put("book", book)
+                    put("chapter", chapter)
+                    put("result", src)
+                }
+            }
+        }.onError {
+            AppLog.put("执行图片链接click键值出错\n${it.localizedMessage}", it, true)
+        }
+    }
+
+    override fun onThoughtClick(selectedText: String) {
+        val book = ReadBook.book ?: return
+        lifecycleScope.launch {
+            val thoughts = withContext(IO) {
+                appDb.bookThoughtDao.findByText(
+                    book.name,
+                    book.author,
+                    ReadBook.durChapterIndex,
+                    selectedText
+                )
+            }
+            when (thoughts.size) {
+                0 -> Unit
+                1 -> showDialogFragment(BookThoughtDialog(thoughts.first(), 0))
+                else -> {
+                    val options = ArrayList<String>(thoughts.size)
+                    thoughts.forEachIndexed { index, item ->
+                        options.add(
+                            getString(
+                                R.string.select_thought_item,
+                                index + 1,
+                                item.thought.take(20)
+                            )
+                        )
+                    }
+                    selector(getString(R.string.select_thought), options) { _, index ->
+                        showDialogFragment(BookThoughtDialog(thoughts[index], 0))
+                    }
+                }
+            }
+        }
+    }
+
 
     /**
      * 朗读按钮
@@ -1396,7 +1701,7 @@ class ReadBookActivity : BaseReadBookActivity(),
         )
         popupAction.onActionClick = {
             when (it) {
-                "show" -> showDialogFragment(PhotoDialog(src))
+                "show" -> showDialogFragment(PhotoDialog(src, isBook = true))
                 "refresh" -> viewModel.refreshImage(src)
                 "save" -> {
                     val path = ACache.get().getAsString(AppConst.imagePathKey)
@@ -1426,10 +1731,25 @@ class ReadBookActivity : BaseReadBookActivity(),
     /**
      * colorSelectDialog
      */
-    override fun onColorSelected(dialogId: Int, color: Int) = ReadBookConfig.durConfig.run {
-        when (dialogId) {
-            TEXT_COLOR -> {
+    override fun onColorSelected(dialogId: Int, color: Int) {
+        // 转发下划线颜色选择到 ThoughtUnderlineStyleDialog
+        if (dialogId == io.legado.app.ui.book.thought.ThoughtUnderlineStyleDialog.COLOR_DIALOG_ID) {
+            io.legado.app.ui.book.thought.ThoughtUnderlineStyleDialog.pendingDialog
+                ?.onColorSelected(dialogId, color)
+            return
+        }
+        ReadBookConfig.durConfig.run {
+            when (dialogId) {
+                TEXT_COLOR -> {
                 setCurTextColor(color)
+                postEvent(EventBus.UP_CONFIG, arrayListOf(2, 6, 9, 11))
+                if (AppConfig.readBarStyleFollowPage) {
+                    postEvent(EventBus.UPDATE_READ_ACTION_BAR, true)
+                }
+            }
+
+            TEXT_ACCENT_COLOR -> {
+                setCurTextAccentColor(color)
                 postEvent(EventBus.UP_CONFIG, arrayListOf(2, 6, 9, 11))
                 if (AppConfig.readBarStyleFollowPage) {
                     postEvent(EventBus.UPDATE_READ_ACTION_BAR, true)
@@ -1456,6 +1776,7 @@ class ReadBookActivity : BaseReadBookActivity(),
                 postEvent(EventBus.UP_CONFIG, arrayListOf(2))
             }
         }
+    }
     }
 
     /**
@@ -1519,8 +1840,9 @@ class ReadBookActivity : BaseReadBookActivity(),
     private fun jumpToPosition(searchResult: SearchResult) {
         val curTextChapter = ReadBook.curTextChapter ?: return
         binding.searchMenu.updateSearchInfo()
-        val (pageIndex, lineIndex, charIndex, addLine, charIndex2) =
+        val searchResultPositions =
             viewModel.searchResultPositions(curTextChapter, searchResult)
+        val (pageIndex, lineIndex, charIndex, addLine, charIndex2) = searchResultPositions
         ReadBook.skipToPage(pageIndex) {
             isSelectingSearchResult = true
             binding.readView.curPage.selectStartMoveIndex(0, lineIndex, charIndex)
@@ -1528,7 +1850,7 @@ class ReadBookActivity : BaseReadBookActivity(),
                 0 -> binding.readView.curPage.selectEndMoveIndex(
                     0,
                     lineIndex,
-                    charIndex + viewModel.searchContentQuery.length - 1
+                    charIndex + searchResultPositions[5] - 1
                 )
 
                 1 -> binding.readView.curPage.selectEndMoveIndex(
@@ -1549,18 +1871,123 @@ class ReadBookActivity : BaseReadBookActivity(),
             val bookmark = book.createBookMark().apply {
                 chapterIndex = ReadBook.durChapterIndex
                 chapterPos = ReadBook.durChapterPos
-                chapterName = page.title
+                chapterName = page.title.replace(Regex("<[^>]+>"), "")
                 bookText = page.text.trim()
             }
             showDialogFragment(BookmarkDialog(bookmark))
         }
     }
 
+    override fun showEditContentDialog() {
+        showDialogFragment(ContentEditDialog())
+    }
+
+    override fun showClickActionConfig() {
+        showClickRegionalConfig()
+    }
+
+    override fun showSyncProgressDialog() {
+        ReadBook.book?.let {
+            viewModel.syncBookProgress(it) { progress ->
+                sureSyncProgress(progress)
+            }
+        }
+    }
+
+    override fun showCoverProgressDialog() {
+        ReadBook.book?.let {
+            ReadBook.uploadProgress(true) { toastOnUi(R.string.upload_book_success) }
+        }
+    }
+
+    override fun showPageAnimDialog() {
+        showPageAnimConfig {
+            binding.readView.upPageAnim()
+            ReadBook.loadContent(false)
+        }
+    }
+
+    override fun showLog() {
+        showDialogFragment<AppLogDialog>()
+    }
+
+    override fun showUpdateToc() {
+        ReadBook.book?.let {
+            if (it.isEpub) {
+                BookHelp.clearCache(it)
+                EpubFile.clear()
+            }
+            if (it.isMobi) {
+                MobiFile.clear()
+            }
+            loadChapterList(it)
+        }
+    }
+
+    override fun showEnableReplace() {
+        changeReplaceRuleState()
+    }
+
+    override fun showSameTitleRemoved() {
+        ReadBook.book?.let {
+            val contentProcessor = ContentProcessor.get(it)
+            val textChapter = ReadBook.curTextChapter
+            if (textChapter != null
+                && !textChapter.sameTitleRemoved
+                && !contentProcessor.removeSameTitleCache.contains(
+                    textChapter.chapter.getFileName("nr")
+                )
+            ) {
+                toastOnUi("未找到可移除的重复标题")
+            }
+        }
+        viewModel.reverseRemoveSameTitle()
+    }
+
+    override fun showReSegment() {
+        ReadBook.book?.let {
+            it.setReSegment(!it.getReSegment())
+            ReadBook.loadContent(false)
+        }
+    }
+
+    override fun showReverseContent() {
+        ReadBook.book?.let {
+            viewModel.reverseContent(it)
+        }
+    }
+
+    override fun showImageStyle() {
+        val imgStyles =
+            arrayListOf(
+                Book.imgStyleDefault, Book.imgStyleFull, Book.imgStyleText,
+                Book.imgStyleSingle
+            )
+        selector(
+            R.string.image_style,
+            imgStyles
+        ) { _, index ->
+            val imageStyle = imgStyles[index]
+            ReadBook.book?.setImageStyle(imageStyle)
+            if (imageStyle == Book.imgStyleSingle) {
+                ReadBook.book?.setPageAnim(0)
+                binding.readView.upPageAnim()
+            }
+            ReadBook.loadContent(false)
+        }
+    }
+
+    override fun showEffectiveReplaces() {
+        showDialogFragment<EffectiveReplacesDialog>()
+    }
+
     override fun changeReplaceRuleState() {
         ReadBook.book?.let {
-            it.setUseReplaceRule(!it.getUseReplaceRule())
+            // checkable=true 时 Android 已自动切换了勾选，直接读取同步到 book
+            val newState = menu?.findItem(R.id.menu_enable_replace)?.isChecked
+                ?: !it.getUseReplaceRule()
+            it.setUseReplaceRule(newState)
             ReadBook.saveRead()
-            menu?.findItem(R.id.menu_enable_replace)?.isChecked = it.getUseReplaceRule()
             viewModel.replaceRuleChanged()
         }
     }
@@ -1591,12 +2018,12 @@ class ReadBookActivity : BaseReadBookActivity(),
 
     override fun finish() {
         val book = ReadBook.book ?: return super.finish()
-
         if (ReadBook.inBookshelf) {
+            callBackBookEnd()
             return super.finish()
         }
-
         if (!AppConfig.showAddToShelfAlert) {
+            callBackBookEnd()
             viewModel.removeFromBookshelf { super.finish() }
         } else {
             alert(title = getString(R.string.add_to_bookshelf)) {
@@ -1604,12 +2031,20 @@ class ReadBookActivity : BaseReadBookActivity(),
                 okButton {
                     ReadBook.book?.removeType(BookType.notShelf)
                     ReadBook.book?.save()
+                    SourceCallBack.callBackBook(SourceCallBack.ADD_BOOK_SHELF, ReadBook.bookSource, ReadBook.book)
                     ReadBook.inBookshelf = true
                     setResult(RESULT_OK)
                 }
-                noButton { viewModel.removeFromBookshelf { super.finish() } }
+                noButton {
+                    callBackBookEnd()
+                    viewModel.removeFromBookshelf { super.finish() }
+                }
             }
         }
+    }
+
+    private fun callBackBookEnd() {
+        SourceCallBack.callBackBook(SourceCallBack.END_READ, ReadBook.bookSource, ReadBook.book, ReadBook.curTextChapter?.chapter)
     }
 
     override fun onDestroy() {
@@ -1619,6 +2054,7 @@ class ReadBookActivity : BaseReadBookActivity(),
         popupAction.dismiss()
         binding.readView.onDestroy()
         ReadBook.unregister(this)
+        handler.removeCallbacksAndMessages(null) // 清理Handler消息
         if (!ReadBook.inBookshelf && !isChangingConfigurations) {
             viewModel.removeFromBookshelf(null)
         }
@@ -1651,11 +2087,18 @@ class ReadBookActivity : BaseReadBookActivity(),
                     9 -> readView.invalidateTextPage()
                     10 -> ChapterProvider.upLayout()
                     11 -> readView.submitRenderTask()
-                    12 -> upPageAnim()
+                    12 -> readView.upPageTouchClick()
                 }
             }
         }
         observeEvent<Int>(EventBus.ALOUD_STATE) {
+            if (it == Status.PLAY) {
+                detailedReadRecordTracker.stop()
+            } else if (it == Status.PAUSE || it == Status.STOP) {
+                if (lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) {
+                    detailedReadRecordTracker.start()
+                }
+            }
             if (it == Status.STOP || it == Status.PAUSE) {
                 ReadBook.curTextChapter?.let { textChapter ->
                     val page = textChapter.getPageByReadPos(ReadBook.durChapterPos)
@@ -1698,12 +2141,160 @@ class ReadBookActivity : BaseReadBookActivity(),
         observeEvent<Boolean>(EventBus.UP_SEEK_BAR) {
             readMenu.upSeekBar()
         }
+        observeEvent<Boolean>(EventBus.REFRESH_BOOK_CONTENT) { //书源js函数触发刷新
+            if (lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) {
+                ReadBook.book?.let {
+                    ReadBook.curTextChapter = null
+                    binding.readView.upContent()
+                    viewModel.refreshContentDur(it)
+                }
+            }
+        }
+        observeEvent<Boolean>(EventBus.REFRESH_BOOK_THOUGHT) { //想法变化后刷新当前阅读页
+            if (lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) {
+                refreshThoughtMarksLightweight()
+            }
+        }
+        observeEvent<Boolean>(EventBus.REFRESH_BOOK_TOC) { //书源js函数触发刷新
+            if (lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) {
+                ReadBook.book?.let {
+                    loadChapterList(it)
+                }
+            }
+        }
     }
 
     private fun upScreenTimeOut() {
         val keepLightPrefer = getPrefString(PreferKey.keepLight)?.toInt() ?: 0
         screenTimeOut = keepLightPrefer * 1000L
         screenOffTimerStart()
+    }
+
+    private fun refreshThoughtMarksLightweight() {
+        val book = ReadBook.book ?: return
+        val textChapter = ReadBook.curTextChapter ?: return
+        lifecycleScope.launch {
+            val thoughts = withContext(IO) {
+                appDb.bookThoughtDao.getByChapter(book.name, book.author, ReadBook.durChapterIndex)
+                    .filter { it.selectedText.isNotEmpty() }
+            }
+            val pages = textChapter.pages
+            clearThoughtMarks(pages)
+            if (thoughts.isNotEmpty()) {
+                val chapterText = buildString {
+                    pages.forEach { append(it.text) }
+                }
+                if (chapterText.isNotEmpty()) {
+                    val (normalizedChapter, normalizedToRawIndex) = normalizeWithIndexMap(chapterText)
+                    thoughts.forEach { thought ->
+                        var startSearch = 0
+                        var matched = false
+                        while (startSearch < chapterText.length) {
+                            val start = chapterText.indexOf(thought.selectedText, startSearch)
+                            if (start < 0) break
+                            val end = start + thought.selectedText.length
+                            markThoughtRange(pages, start, end, thought.selectedText, thought)
+                            startSearch = end
+                            matched = true
+                        }
+                        if (!matched) {
+                            markThoughtRangeWithNormalized(
+                                pages,
+                                thought.selectedText,
+                                normalizedChapter,
+                                normalizedToRawIndex,
+                                thought
+                            )
+                        }
+                    }
+                }
+            }
+            binding.readView.curPage.invalidateContentView()
+            binding.readView.submitRenderTask()
+        }
+    }
+
+    private fun clearThoughtMarks(pages: List<TextPage>) {
+        pages.forEach { page ->
+            page.lines.forEach { line ->
+                line.columns.forEach { column ->
+                    (column as? TextBaseColumn)?.thoughtText = null
+                }
+            }
+        }
+    }
+
+    private fun markThoughtRange(
+        pages: List<TextPage>,
+        start: Int,
+        end: Int,
+        selectedText: String,
+        thought: BookThought? = null
+    ) {
+        val style = thought?.let {
+            TextLine.ThoughtUnderlineStyle(
+                it.underlineStyle,
+                it.underlineWeight,
+                it.underlineColor
+            )
+        }
+        pages.forEach { page ->
+            page.lines.forEach { line ->
+                if (line.chapterPosition >= end) return@forEach
+                if (line.chapterPosition + line.charSize <= start) return@forEach
+                line.columns.forEachIndexed { index, column ->
+                    val textColumn = column as? TextBaseColumn ?: return@forEachIndexed
+                    val charPos = line.chapterPosition + index
+                    if (charPos in start until end) {
+                        textColumn.thoughtText = selectedText
+                        textColumn.thoughtStyle = style
+                    }
+                }
+            }
+        }
+    }
+
+    private fun markThoughtRangeWithNormalized(
+        pages: List<TextPage>,
+        selectedText: String,
+        normalizedChapter: String,
+        normalizedToRawIndex: IntArray,
+        thought: BookThought? = null
+    ) {
+        val normalizedTarget = normalizeForMatch(selectedText)
+        if (normalizedTarget.isEmpty() || normalizedChapter.isEmpty()) return
+        var startSearch = 0
+        while (startSearch < normalizedChapter.length) {
+            val matchedStart = normalizedChapter.indexOf(normalizedTarget, startSearch)
+            if (matchedStart < 0) break
+            val matchedEndExclusive = matchedStart + normalizedTarget.length
+            val rawStart = normalizedToRawIndex[matchedStart]
+            val rawEnd = normalizedToRawIndex[matchedEndExclusive - 1] + 1
+            markThoughtRange(pages, rawStart, rawEnd, selectedText, thought)
+            startSearch = matchedEndExclusive
+        }
+    }
+
+    private fun normalizeForMatch(text: String): String {
+        val sb = StringBuilder(text.length)
+        text.forEach { c ->
+            if (!c.isWhitespace()) {
+                sb.append(c)
+            }
+        }
+        return sb.toString()
+    }
+
+    private fun normalizeWithIndexMap(text: String): Pair<String, IntArray> {
+        val normalizedBuilder = StringBuilder(text.length)
+        val indexList = ArrayList<Int>(text.length)
+        text.forEachIndexed { index, c ->
+            if (!c.isWhitespace()) {
+                normalizedBuilder.append(c)
+                indexList.add(index)
+            }
+        }
+        return normalizedBuilder.toString() to indexList.toIntArray()
     }
 
     /**

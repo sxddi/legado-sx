@@ -1,15 +1,19 @@
 package io.legado.app.ui.main.bookshelf.style2
 
 import android.content.Context
+import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
 import android.view.ViewGroup
 import androidx.recyclerview.widget.RecyclerView
 import io.legado.app.data.entities.Book
 import io.legado.app.data.entities.BookGroup
+import io.legado.app.databinding.ItemBookshelfList2Binding
 import io.legado.app.databinding.ItemBookshelfListBinding
 import io.legado.app.databinding.ItemBookshelfListGroupBinding
 import io.legado.app.help.book.isLocal
+import io.legado.app.help.book.ReadIterationHelper
 import io.legado.app.help.config.AppConfig
+import io.legado.app.lib.theme.cardBackground
 import io.legado.app.utils.gone
 import io.legado.app.utils.invisible
 import io.legado.app.utils.visible
@@ -22,7 +26,11 @@ class BooksAdapterList(context: Context, callBack: CallBack) :
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): RecyclerView.ViewHolder {
         return when (viewType) {
             1 -> GroupViewHolder(ItemBookshelfListGroupBinding.inflate(inflater, parent, false))
-            else -> BookViewHolder(ItemBookshelfListBinding.inflate(inflater, parent, false))
+            else -> {
+                if (AppConfig.bookshelfLayout == 0) { BookViewHolder(ItemBookshelfListBinding.inflate(inflater, parent, false)) }
+                else { BookViewHolder2(ItemBookshelfList2Binding.inflate(inflater, parent, false)) }
+            }
+
         }
     }
 
@@ -33,6 +41,11 @@ class BooksAdapterList(context: Context, callBack: CallBack) :
     ) {
         when (holder) {
             is BookViewHolder -> (getItem(position) as? Book)?.let {
+                holder.registerListener(it)
+                holder.onBind(it, position, payloads)
+            }
+
+            is BookViewHolder2 -> (getItem(position) as? Book)?.let {
                 holder.registerListener(it)
                 holder.onBind(it, position, payloads)
             }
@@ -48,11 +61,16 @@ class BooksAdapterList(context: Context, callBack: CallBack) :
         RecyclerView.ViewHolder(binding.root) {
 
         fun onBind(item: Book, position: Int) = binding.run {
+            val corner = 8f * root.resources.displayMetrics.density
+            root.background = GradientDrawable().apply {
+                setColor(context.cardBackground)
+                this.cornerRadius = corner
+            }
             tvName.text = item.name
             tvAuthor.text = item.author
             tvRead.text = item.durChapterTitle
             tvLast.text = item.latestChapterTitle
-            ivCover.load(item.getDisplayCover(), item.name, item.author, false, item.origin)
+            ivCover.load(item, false)
             flHasNew.visible()
             ivAuthor.visible()
             ivLast.visible()
@@ -73,11 +91,8 @@ class BooksAdapterList(context: Context, callBack: CallBack) :
                             "dur" -> tvRead.text = item.durChapterTitle
                             "last" -> tvLast.text = item.latestChapterTitle
                             "cover" -> ivCover.load(
-                                item.getDisplayCover(),
-                                item.name,
-                                item.author,
-                                false,
-                                item.origin
+                                item,
+                                false
                             )
 
                             "refresh" -> upRefresh(this, item)
@@ -109,6 +124,81 @@ class BooksAdapterList(context: Context, callBack: CallBack) :
                     binding.bvUnread.invisible()
                 }
             }
+            ReadIterationHelper.applyTagStyle(binding.tvReadTag, item.readIteration)
+        }
+
+    }
+
+    /**
+    紧凑列表布局
+     */
+    inner class BookViewHolder2(val binding: ItemBookshelfList2Binding) :
+        RecyclerView.ViewHolder(binding.root) {
+
+        fun onBind(item: Book, position: Int) = binding.run {
+            val corner = 8f * root.resources.displayMetrics.density
+            root.background = GradientDrawable().apply {
+                setColor(context.cardBackground)
+                this.cornerRadius = corner
+            }
+            tvName.text = item.name
+            tvAuthor.text = item.author
+            tvRead.text = item.durChapterTitle
+            tvLast.text = item.latestChapterTitle
+            ivCover.load(item, false)
+            flHasNew.visible()
+            ivAuthor.visible()
+            ivLast.visible()
+            upRefresh(this, item)
+        }
+
+        fun onBind(item: Book, position: Int, payloads: MutableList<Any>) = binding.run {
+            if (payloads.isEmpty()) {
+                onBind(item, position)
+            } else {
+                for (i in payloads.indices) {
+                    val bundle = payloads[i] as Bundle
+                    bundle.keySet().forEach {
+                        when (it) {
+                            "name" -> tvName.text = item.name
+                            "author" -> tvAuthor.text = item.author
+                            "dur" -> tvRead.text = item.durChapterTitle
+                            "last" -> tvLast.text = item.latestChapterTitle
+                            "cover" -> ivCover.load(
+                                item,
+                                false
+                            )
+
+                            "refresh" -> upRefresh(this, item)
+                        }
+                    }
+                }
+            }
+        }
+
+        fun registerListener(item: Any) {
+            binding.root.setOnClickListener {
+                callBack.onItemClick(item)
+            }
+            binding.root.onLongClick {
+                callBack.onItemLongClick(item)
+            }
+        }
+
+        private fun upRefresh(binding: ItemBookshelfList2Binding, item: Book) {
+            if (!item.isLocal && callBack.isUpdate(item.bookUrl)) {
+                binding.bvUnread.invisible()
+                binding.rlLoading.visible()
+            } else {
+                binding.rlLoading.gone()
+                if (AppConfig.showUnread) {
+                    binding.bvUnread.setHighlight(item.lastCheckCount > 0)
+                    binding.bvUnread.setBadgeCount(item.getUnreadChapterNum())
+                } else {
+                    binding.bvUnread.invisible()
+                }
+            }
+            ReadIterationHelper.applyTagStyle(binding.tvReadTag, item.readIteration)
         }
 
     }

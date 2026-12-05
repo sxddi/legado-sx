@@ -73,6 +73,7 @@ class BookshelfManageActivity :
     override val groupList: ArrayList<BookGroup> = arrayListOf()
     private val groupRequestCode = 22
     private val addToGroupRequestCode = 34
+    private val removeToGroupRequestCode = 42
     private val adapter by lazy { BookAdapter(this, this) }
     private val itemTouchCallback by lazy { ItemTouchCallback(adapter) }
     private var booksFlowJob: Job? = null
@@ -306,6 +307,7 @@ class BookshelfManageActivity :
                 viewModel.upCanUpdate(adapter.selection, false)
 
             R.id.menu_add_to_group -> selectGroup(addToGroupRequestCode, 0)
+            R.id.menu_remove_to_group -> selectGroup(removeToGroupRequestCode, 0)
             R.id.menu_change_source -> showDialogFragment<SourcePickerDialog>()
             R.id.menu_clear_cache -> viewModel.clearCache(adapter.selection)
             R.id.menu_check_selected_interval -> adapter.checkSelectedInterval()
@@ -328,14 +330,32 @@ class BookshelfManageActivity :
                 setText(R.string.delete_book_file)
                 isChecked = LocalConfig.deleteBookOriginal
             }
+            val recordCheckBox = CheckBox(this@BookshelfManageActivity).apply {
+                setText(R.string.delete_read_record)
+                isChecked = LocalConfig.deleteReadRecord
+            }
+            val thoughtCheckBox = CheckBox(this@BookshelfManageActivity).apply {
+                setText(R.string.delete_book_thought)
+                isChecked = LocalConfig.deleteThought
+            }
             val view = LinearLayout(this@BookshelfManageActivity).apply {
                 setPadding(16.dpToPx(), 0, 16.dpToPx(), 0)
+                orientation = LinearLayout.VERTICAL
                 addView(checkBox)
+                addView(recordCheckBox)
+                addView(thoughtCheckBox)
             }
             customView { view }
             okButton {
                 LocalConfig.deleteBookOriginal = checkBox.isChecked
-                viewModel.deleteBook(adapter.selection, checkBox.isChecked)
+                LocalConfig.deleteReadRecord = recordCheckBox.isChecked
+                LocalConfig.deleteThought = thoughtCheckBox.isChecked
+                viewModel.deleteBook(
+                    adapter.selection,
+                    checkBox.isChecked,
+                    recordCheckBox.isChecked,
+                    thoughtCheckBox.isChecked
+                )
             }
             noButton()
         }
@@ -369,6 +389,14 @@ class BookshelfManageActivity :
                 }
                 viewModel.updateBook(*array)
             }
+
+            removeToGroupRequestCode -> adapter.selection.let { books ->
+                val array = Array(books.size) { index ->
+                    val book = books[index]
+                    book.copy(group = book.group and groupId.inv())
+                }
+                viewModel.updateBook(*array)
+            }
         }
     }
 
@@ -388,17 +416,35 @@ class BookshelfManageActivity :
                     setText(R.string.delete_book_file)
                     isChecked = LocalConfig.deleteBookOriginal
                 }
-                val view = LinearLayout(this@BookshelfManageActivity).apply {
-                    setPadding(16.dpToPx(), 0, 16.dpToPx(), 0)
-                    addView(checkBox)
-                }
-                customView { view }
             }
+            val recordCheckBox = CheckBox(this@BookshelfManageActivity).apply {
+                setText(R.string.delete_read_record)
+                isChecked = LocalConfig.deleteReadRecord
+            }
+            val thoughtCheckBox = CheckBox(this@BookshelfManageActivity).apply {
+                setText(R.string.delete_book_thought)
+                isChecked = LocalConfig.deleteThought
+            }
+            val view = LinearLayout(this@BookshelfManageActivity).apply {
+                setPadding(16.dpToPx(), 0, 16.dpToPx(), 0)
+                orientation = LinearLayout.VERTICAL
+                checkBox?.let { addView(it) }
+                addView(recordCheckBox)
+                addView(thoughtCheckBox)
+            }
+            customView { view }
             okButton {
                 if (checkBox != null) {
                     LocalConfig.deleteBookOriginal = checkBox.isChecked
                 }
-                viewModel.deleteBook(listOf(book), LocalConfig.deleteBookOriginal)
+                LocalConfig.deleteReadRecord = recordCheckBox.isChecked
+                LocalConfig.deleteThought = thoughtCheckBox.isChecked
+                viewModel.deleteBook(
+                    listOf(book),
+                    LocalConfig.deleteBookOriginal,
+                    recordCheckBox.isChecked,
+                    thoughtCheckBox.isChecked
+                )
             }
         }
     }
@@ -407,6 +453,8 @@ class BookshelfManageActivity :
         startActivity<BookInfoActivity> {
             putExtra("name", book.name)
             putExtra("author", book.author)
+            // 传 bookUrl 精确定位，避免同名书互相顶替
+            putExtra("bookUrl", book.bookUrl)
         }
     }
 

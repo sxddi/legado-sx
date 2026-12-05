@@ -2,6 +2,7 @@
     <!--App-->
     <string name="app_name">阅读</string>
     <string name="app_name_a">阅读·A</string>
+    <string name="app_name_s">阅读Beta</string>
     <string name="receiving_shared_label">阅读·搜索</string>
     <string name="tip_perm_request_storage">阅读需要访问存储卡权限，请前往“设置”—“应用权限”，打开所需权限</string>
 
@@ -37,12 +38,12 @@
     <string name="delete_select_group">删除当前分组</string>
     <string name="delete_all">删除所有</string>
     <string name="replace">替换</string>
-    <string name="replace_purify">替换净化</string>
+    <string name="replace_purify">净化与高亮</string>
     <string name="custom_export_section">自定义Epub导出章节</string>
-    <string name="replace_purify_desc">配置替换净化规则</string>
+    <string name="replace_purify_desc">配置净化替换与高亮规则</string>
     <string name="not_available">暂无</string>
     <string name="enable">启用</string>
-    <string name="replace_purify_search">替换净化-搜索</string>
+    <string name="replace_purify_search">规则搜索</string>
     <string name="bookshelf">书架</string>
     <string name="favorites">收藏夹</string>
     <string name="favorite">收藏</string>
@@ -57,6 +58,7 @@
     <string name="action_search">搜索</string>
     <string name="action_download">下载</string>
     <string name="layout_list">列表</string>
+    <string name="layout_grid2">网格二列</string>
     <string name="layout_grid3">网格三列</string>
     <string name="layout_grid4">网格四列</string>
     <string name="layout_grid5">网格五列</string>
@@ -100,7 +102,7 @@
         \u3000\u3000这是一款使用 Kotlin 全新开发的开源的阅读软件，欢迎您的加入。
     </string>
     <string name="app_share_description">
-        阅读 3.0 下载地址：\nhttps://github.com/gedoor/legado/releases
+        阅读 3.0 下载地址：\nhttps://github.com/Jingshiro/legado/releases
     </string>
     <string name="version_name">版本 %s</string>
     <string name="pt_background_verification">后台校验书源</string>
@@ -196,7 +198,7 @@
     <string name="import_book_source">导入书源</string>
     <string name="import_local">本地导入</string>
     <string name="import_on_line">网络导入</string>
-    <string name="replace_rule_title">替换净化</string>
+    <string name="replace_rule_title">净化与高亮</string>
     <string name="replace_rule_edit">替换规则编辑</string>
     <string name="replace_rule">替换规则</string>
     <string name="replace_to">替换为</string>
@@ -221,6 +223,8 @@
     <string name="select_all_count">全选（%1$d/%2$d）</string>
     <string name="select_cancel_count">取消全选（%1$d/%2$d）</string>
     <string name="dark_theme">深色模式</string>
+    <string name="day_mode">日间模式</string>
+    <string name="night_mode">夜间模式</string>
     <string name="welcome">启动页</string>
     <string name="download_start">开始下载</string>
     <string name="download_cancel">取消下载</string>
@@ -274,6 +278,32 @@
     <string name="group_zg">追更区</string>
     <string name="group_yf">养肥区</string>
     <string name="bookmark">书签</string>
+    <string name="book_thought">想法</string>
+    <string name="bookmark_and_thought">书签与想法</string>
+    <string name="write_thought">写想法</string>
+    <string name="thought_hint">写下你的想法...</string>
+    <string name="thought_saved">想法已保存</string>
+    <string name="thought_deleted">想法已删除</string>
+    <string name="thought_image_saved">想法图片已保存：%1$s</string>
+    <string name="thought_image_save_failed">想法图片保存失败</string>
+    <string name="edit_thought">编辑想法</string>
+    <string name="delete_thought">删除想法</string>
+    <string name="no_thoughts">暂无想法</string>
+    <string name="selected_text">选中文本</string>
+    <string name="thought_underline_style">思考下划线样式</string>
+    <string name="underline_style_solid">实线</string>
+    <string name="underline_style_dashed">虚线</string>
+    <string name="underline_style_wave">曲线</string>
+    <string name="underline_style_dotted">点线</string>
+    <string name="underline_weight">粗细</string>
+    <string name="underline_color">颜色</string>
+    <string name="underline_select_color">选择颜色</string>
+    <string name="underline_follow_accent">跟随强调色</string>
+    <string name="default_value">默认</string>
+    <string name="preview">预览</string>
+    <string name="new_thought">新增想法</string>
+    <string name="select_thought">选择想法</string>
+    <string name="select_thought_item">想法 %1$d：%2$s</string>
     <string name="bookmark_add">添加书签</string>
     <string name="action_del">删除</string>
     <string name="load_over_time">加载超时</string>
@@ -320,6 +350,12 @@
     <string name="line_size">行距</string>
     <string name="paragraph_size">段距</string>
     <string name="to_top">置顶</string>
+    <string name="pin_to_top">置顶显示</string>
+    <string name="unpin_from_top">取消置顶</string>
+    <string name="change_source_current_tag">【当前】</string>
+    <string name="change_source_pin_hint">（点击获取详情）</string>
+    <string name="rich_media_removed">视频、漫画与音频播放功能已在本版本中隐藏</string>
+    <string name="change_source_pin_loading">正在搜索 %1$s，请稍候…</string>
     <string name="selection_to_top">置顶所选</string>
     <string name="to_bottom">置底</string>
     <string name="selection_to_bottom">置底所选</string>
@@ -429,7 +465,7 @@
     <string name="rule_chapter_url">章节 URL 规则（chapterUrl）</string>
     <string name="rule_is_volume">Volume 标识（isVolume）</string>
     <string name="rule_is_vip">VIP 标识（isVip）</string>
-    <string name="rule_update_time">更新时间（ChapterInfo）</string>
+    <string name="rule_update_time">章节信息（ChapterInfo）</string>
     <string name="pre_update_js">更新之前 JS（preUpdateJs）</string>
     <string name="rule_book_content">正文规则（content）</string>
     <string name="rule_next_content">正文下一页 URL 规则（nextContentUrl）</string>
@@ -673,6 +709,8 @@
     <string name="plus">加</string>
     <string name="system_typeface">系统内置字体样式</string>
     <string name="delete_book_file">删除源文件</string>
+    <string name="delete_read_record">同时删除阅读记录（含时长统计）</string>
+    <string name="delete_book_thought">同时删除想法</string>
     <string name="text_default">默认</string>
     <string name="default1">预设一</string>
     <string name="default2">预设二</string>
@@ -764,6 +802,17 @@
     <string name="replace_enable_default_t">默认启用替换净化</string>
     <string name="replace_enable_default_s">新加入书架的书是否启用替换净化</string>
     <string name="select_restore_file">选择恢复文件</string>
+    <string name="cloud_backup_manage">云端备份管理</string>
+    <string name="rename">重命名</string>
+    <string name="rename_backup">重命名备份</string>
+    <string name="input_new_name">请输入新的文件名</string>
+    <string name="sure_delete_backups">确定删除选中的 %d 个备份文件吗？</string>
+    <string name="delete_backups_success">成功删除 %d 个备份文件</string>
+    <string name="rename_backup_fail">重命名失败：%s</string>
+    <string name="rename_success">重命名成功</string>
+    <string name="webdav_move_not_supported">WebDAV 服务器不支持 MOVE 方法，无法重命名</string>
+    <string name="restore_backup">恢复备份</string>
+    <string name="sure_restore_backup">确定恢复此备份吗？当前数据将被覆盖。</string>
     <string name="day_background_too_dark">白天背景不能太暗</string>
     <string name="day_bottom_bar_too_dark">白天底栏不能太暗</string>
     <string name="night_background_too_light">夜间背景不能太亮</string>
@@ -838,8 +887,13 @@
     <string name="is_enabled">是否启用</string>
     <string name="background_image">背景图片</string>
     <string name="background_image_blurring">背景图片虚化</string>
+    <string name="bottom_icon_style">底部图标样式</string>
+    <string name="bottom_icon_bookshelf">书架图标</string>
+    <string name="bottom_icon_explore">发现图标</string>
+    <string name="bottom_icon_rss">订阅图标</string>
+    <string name="bottom_icon_my">我的图标</string>
     <string name="background_image_blurring_radius">虚化半径</string>
-    <string name="background_image_hint">0 为停用，启用范围 1~25\n半径数值越大，虚化效果越高</string>
+    <string name="background_image_hint">0 为停用，启用范围 1~25\n半径数值越大，虚化效果越高\n.9.png背景图时此设置无效</string>
     <string name="export_folder">导出文件夹</string>
     <string name="export_charset">导出编码</string>
     <string name="export_no_chapter_name">TXT 不导出章节名</string>
@@ -863,6 +917,7 @@
     <string name="export_all">导出所有</string>
     <string name="complete">完成</string>
     <string name="show_unread">显示未读标志</string>
+    <string name="show_book_name_gradient">书名渐变遮罩</string>
     <string name="use_default_cover">总是使用默认封面</string>
     <string name="use_default_cover_s">总是显示默认封面（不显示网络封面）</string>
     <string name="title_font_size">字号</string>
@@ -902,6 +957,7 @@
     <string name="direct_link_upload_rule_summary">用于导出书源书单时生成直链 URL</string>
     <string name="direct_link_upload_config">直链上传配置</string>
     <string name="copy_play_url">拷贝播放 URL</string>
+    <string name="skip_book_credits">跳过片头片尾</string>
     <string name="set_source_variable">设置源变量</string>
     <string name="set_book_variable">设置书籍变量</string>
     <string name="summary">注释</string>
@@ -969,15 +1025,17 @@
     <string name="book_change_source">整书换源</string>
     <string name="sort_by_time">时间排序</string>
     <string name="enable_record">开启记录</string>
+    <string name="export_detail_record">导出详细记录</string>
     <string name="copy_all">拷贝所有</string>
     <string name="auto_complete">自动补全</string>
     <string name="sort_by_size">大小排序</string>
     <string name="welcome_style">启动界面样式</string>
-    <string name="welcome_style_summary">启动界面图片和是否显示文字等</string>
+    <string name="welcome_style_summary">设定显示时间，更改背景图片，是否显示文字等</string>
     <string name="show_welcome_text">显示文字</string>
     <string name="welcome_text">阅读|享受美好时光</string>
     <string name="custom_welcome">自定义欢迎页</string>
     <string name="custom_welcome_summary">是否使用自定义欢迎页</string>
+    <string name="welcome_image_summary">支持 jpg、png、bmp、webp、gif 格式</string>
     <string name="show_icon">显示图标</string>
     <string name="show_default_book_icon">显示默认书籍图标</string>
     <string name="cache_export">缓存/导出</string>
@@ -992,6 +1050,7 @@
     <string name="sys_tts_config_summary">打开系统 TTS 设置界面</string>
     <string name="cannot_timed_non_playback">非播放状态无法定时</string>
     <string name="all_bookmark">所有书签</string>
+    <string name="all_bookmark_and_thought">所有的书签和想法</string>
     <string name="change_source_batch">批量换源</string>
     <string name="book_type_different">书籍类型不一样</string>
     <string name="soure_change_source">是否确认换源</string>
@@ -1016,6 +1075,8 @@
     <string name="image_retain_number_summary">保留已读章节数量 %s</string>
     <string name="image_retain_number">漫画保留数量</string>
     <string name="export_pics_file">TXT 导出图片</string>
+    <string name="upload_to_cloud">上传到云端</string>
+    <string name="save_config">保存配置</string>
     <!-- string end -->
     <string name="error_decode_bitmap">图片解码失败</string>
     <string name="error_image_url_empty">图片链接为空，检查替换净化规则</string>
@@ -1144,6 +1205,31 @@
     <string name="export_book">导出书籍</string>
     <string name="export_book_notification_content">正在导出(%1$s),还有%2$d本待导出</string>
     <string name="export_md">导出(MD)</string>
+    <string name="export_txt">导出TXT</string>
+    <string name="export_uncached_title">部分章节未缓存</string>
+    <string name="export_local_message">本书为本地书籍，共 %1$d 章，将直接写入全部已解析的本地内容。</string>
+    <string name="export_toc_empty">目录为空，请先刷新目录再导出</string>
+    <string name="export_uncached_message">本书已缓存 %1$d/%2$d 章。「直接导出」只写入已缓存的章节；「缓存再导出」会先补齐缺失章节（并发 3 章，降低封号风险）再导出。</string>
+    <string name="cache_now">现在缓存</string>
+    <string name="export_later">稍后再看</string>
+    <string name="export_direct">直接导出</string>
+    <string name="export_cache_then">缓存再导出</string>
+    <string name="export_to_obsidian">导出到Obsidian</string>
+    <string name="export_method">导出方式</string>
+    <string name="obsidian_rest_api">Local REST API</string>
+    <string name="obsidian_local_file">本地文件</string>
+    <string name="obsidian_api_url_hint">API地址（如 http://localhost:27124）</string>
+    <string name="obsidian_api_key_hint">API密钥</string>
+    <string name="obsidian_test_connection">测试连接</string>
+    <string name="obsidian_local_path_hint">Obsidian仓库目录</string>
+    <string name="select_obsidian_dir">选择目录</string>
+    <string name="obsidian_vault_path_hint">仓库内子路径（可选，如 读书笔记/thoughts）</string>
+    <string name="obsidian_export_result">成功导出 %1$d/%2$d 本书</string>
+    <string name="obsidian_export_failed">导出失败：%1$s</string>
+    <string name="obsidian_connection_success">连接成功</string>
+    <string name="obsidian_connection_failed">连接失败</string>
+    <string name="obsidian_connection_failed_detail">连接失败：%1$s</string>
+    <string name="obsidian_api_url_empty">请输入API地址</string>
     <string name="change_source_delay">换源间隔</string>
     <string name="change_source_progress">结果 %1$d, 当前进度 %2$d / %3$d: %4$s</string>
     <string name="open_book_info_by_click_title">点击书名打开详情</string>
@@ -1156,6 +1242,7 @@
     <string name="keep_enable">保留启用状态</string>
     <string name="preview_image_by_click">点击预览图片</string>
     <string name="screen_portrait_reversed">反向竖屏</string>
+    <string name="screen_landscape_reversed">反向横屏</string>
     <string name="del_ruby_tag">删除ruby标签</string>
     <string name="del_h_tag">删除h标签</string>
     <string name="adjust_chapter_page">调整本章页数</string>
@@ -1176,7 +1263,7 @@
     <string name="daily_chapters">日更章数</string>
     <string name="start_chapter">起始章节</string>
     <string name="update_to_variant_title">检查更新查找版本</string>
-    <string name="update_to_variant_summary">检查更新时查找其他签名版本</string>
+    <string name="update_to_variant_summary">切换正式版/测试版</string>
     <string name="default_version">当前</string>
     <string name="official_version">正式版</string>
     <string name="beta_release_version">测试版</string>
@@ -1219,16 +1306,51 @@
     <string name="hide_manga_title">隐藏漫画列表标题</string>
     <string name="refresh_explore">刷新发现</string>
     <string name="padding_display_cutouts">填充刘海区域</string>
-    <string name="system_media_control_compatibility_change">系统媒体控件兼容性更改</string>
-    <string name="system_media_control_compatibility_change_summary">当锁屏不显示系统媒体控件时可以尝试开启，比如oneui7.0或vivo等</string>
     <string name="read_aloud_pause_resume">朗读暂停/继续</string>
     <string name="manga_epaper">墨水屏</string>
     <string name="manga_epaper_stting">墨水屏设置</string>
     <string name="manga_epaper_value">阈值</string>
     <string name="disable_horizontal_page_snap">禁用水平翻页效果</string>
     <string name="enable_manga_gray">开启图片灰色</string>
+    <string name="custom_hosts">自定义Hosts</string>
+    <string name="custom_hosts_summary">域名到IP的映射</string>
+    <string name="show_bookname">显示书名</string>
     <string name="sure_cache_book">是否确认开始缓存？</string>
     <string name="auto_check_new_backup_t">自动检查新备份</string>
     <string name="auto_check_new_backup_s">打开软件时检查是否有新备份，有新备份时提示是否更新</string>
+    <string name="backup_extra_options">备份附加选项</string>
+    <string name="backup_extra_options_s">配置需要一起打包的文件</string>
+    <string name="backup_font_file">备份字体文件</string>
+    <string name="backup_theme_bg_file">备份主题背景图</string>
+    <string name="backup_read_bg_file">备份阅读背景图</string>
     <string name="sys_image_picker">系统图片选择器</string>
+    <string name="template_style">模板样式</string>
+    <string name="reading_skill_desc">让你的Agent管理你的Legado书架、书源以及其他信息</string>
+    <!--高亮规则-->
+    <string name="highlight_mode">高亮模式</string>
+    <string name="dot_all">跨行匹配</string>
+    <string name="style_bold">加粗</string>
+    <string name="style_italic">斜体</string>
+    <string name="style_underline">下划线</string>
+    <string name="style_color">颜色</string>
+    <string name="style_font_size">字号</string>
+    <string name="style_font_family">字体</string>
+    <string name="style_center">居中</string>
+    <string name="style_custom_color">自定义颜色</string>
+    <string name="highlight_mode_hint">在替换为中使用HTML标签设置样式，如 &lt;span style=\"color:red\"&gt;$1&lt;/span&gt;</string>
+
+    <string name="custom_select_menu">自定义选择菜单</string>
+    <string name="custom_select_menu_summary">调整浮动条与更多菜单中的操作及顺序</string>
+    <string name="select_menu_section_float">浮动条</string>
+    <string name="select_menu_section_more">更多</string>
+    <string name="select_menu_section_hidden">已隐藏</string>
+    <string name="select_menu_other_apps">其他应用操作</string>
+    <string name="select_menu_move_up">上移</string>
+    <string name="select_menu_move_down">下移</string>
+    <string name="hide_extra_entry">隐藏附加功能入口</string>
+    <string name="hide_extra_entry_summary">隐藏「我的」页面和阅读菜单中的 AI 助手、阅读技能、Web 服务</string>
+    <string name="hide_rich_media_entry">隐藏视频/漫画/音乐入口</string>
+    <string name="hide_rich_media_entry_summary">隐藏书架、详情页和 RSS 中的视频、漫画、音频播放入口；不影响 TTS 听书</string>
+    <string name="read_record_entry">阅读记录（历史）</string>
+    <string name="read_record_entry_summary">原版列表视图：查看每本书的阅读时长，长按可删除单本记录</string>
 </resources>

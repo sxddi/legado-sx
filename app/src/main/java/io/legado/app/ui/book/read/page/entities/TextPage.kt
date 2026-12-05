@@ -13,6 +13,7 @@ import io.legado.app.help.config.AppConfig
 import io.legado.app.help.config.ReadBookConfig
 import io.legado.app.ui.book.read.page.ContentTextView
 import io.legado.app.ui.book.read.page.entities.TextChapter.Companion.emptyTextChapter
+import io.legado.app.ui.book.read.page.entities.column.TextBaseColumn
 import io.legado.app.ui.book.read.page.entities.column.TextColumn
 import io.legado.app.ui.book.read.page.provider.ChapterProvider
 import io.legado.app.utils.canvasrecorder.CanvasRecorderFactory
@@ -38,7 +39,9 @@ data class TextPage(
     var chapterIndex: Int = 0,
     var height: Float = 0f,
     var leftLineSize: Int = 0,
-    var renderHeight: Int = 0
+    var renderHeight: Int = 0,
+    var isBookplateStart: Boolean = false,
+    var isBookplateEnd: Boolean = false
 ) {
 
     companion object {
@@ -50,7 +53,7 @@ data class TextPage(
     val lineSize: Int get() = textLines.size
     val charSize: Int get() = text.length.coerceAtLeast(1)
     val chapterPosition: Int get() = textLines.first().chapterPosition
-    val searchResult = hashSetOf<TextColumn>()
+    val searchResult = hashSetOf<TextBaseColumn>()
     var isMsgPage: Boolean = false
     var canvasRecorder = CanvasRecorderFactory.create(true)
     var doublePage = false
@@ -267,11 +270,15 @@ data class TextPage(
                 length++
             }
         }
-        val columns = textLines[maxIndex].columns
-        for (index in 0 until columnIndex) {
+        val textLine = textLines[maxIndex]
+        val columns = textLine.columns
+        val artificialCount = maxOf(0, columns.size - textLine.charSize)
+        for (index in artificialCount until columnIndex) {
             val column = columns[index]
-            if (column is TextColumn) {
+            if (column is io.legado.app.ui.book.read.page.entities.column.TextBaseColumn) {
                 length += column.charData.length
+            } else {
+                length += 1
             }
         }
         return length
@@ -298,6 +305,12 @@ data class TextPage(
     }
 
     fun draw(view: ContentTextView, canvas: Canvas, relativeOffset: Float) {
+        if (isBookplateStart || isBookplateEnd) {
+            io.legado.app.model.ReadBook.book?.let {
+                io.legado.app.ui.book.read.page.provider.BookplateDrawer.draw(canvas, this, it)
+            }
+            return
+        }
         if (AppConfig.optimizeRender) {
             render(view)
             canvas.withTranslation(0f, relativeOffset) {
@@ -336,7 +349,7 @@ data class TextPage(
 
     fun render(view: ContentTextView): Boolean {
         if (!isCompleted) return false
-        return canvasRecorder.recordIfNeeded(view.width, renderHeight) {
+        return canvasRecorder.recordIfNeeded(view.width, renderHeight + 10.dpToPx()) { //高度留余，避免图片过高时被截断 下划线最远10dp
             drawPage(view, this)
         }
     }

@@ -22,6 +22,7 @@ import io.legado.app.lib.theme.primaryTextColor
 import io.legado.app.model.ReadBook
 import io.legado.app.ui.about.AppLogDialog
 import io.legado.app.ui.book.toc.rule.TxtTocRuleDialog
+import io.legado.app.ui.book.thought.ObsidianExportDialog
 import io.legado.app.ui.file.HandleFileContract
 import io.legado.app.ui.widget.dialog.WaitDialog
 import io.legado.app.utils.applyTint
@@ -88,10 +89,9 @@ class TocActivity : VMBaseActivity<ActivityChapterListBinding, TocViewModel>(),
 
                 override fun onQueryTextChange(newText: String): Boolean {
                     viewModel.searchKey = newText
-                    if (tabLayout.selectedTabPosition == 1) {
-                        viewModel.startBookmarkSearch(newText)
-                    } else {
-                        viewModel.startChapterListSearch(newText)
+                    when (tabLayout.selectedTabPosition) {
+                        1 -> viewModel.startBookmarkSearch(newText)
+                        else -> viewModel.startChapterListSearch(newText)
                     }
                     return false
                 }
@@ -106,14 +106,17 @@ class TocActivity : VMBaseActivity<ActivityChapterListBinding, TocViewModel>(),
     }
 
     override fun onMenuOpened(featureId: Int, menu: Menu): Boolean {
-        if (tabLayout.selectedTabPosition == 1) {
-            menu.setGroupVisible(R.id.menu_group_bookmark, true)
-            menu.setGroupVisible(R.id.menu_group_toc, false)
-            menu.setGroupVisible(R.id.menu_group_text, false)
-        } else {
-            menu.setGroupVisible(R.id.menu_group_bookmark, false)
-            menu.setGroupVisible(R.id.menu_group_toc, true)
-            menu.setGroupVisible(R.id.menu_group_text, viewModel.bookData.value?.isLocalTxt == true)
+        when (tabLayout.selectedTabPosition) {
+            1 -> {
+                menu.setGroupVisible(R.id.menu_group_bookmark, true)
+                menu.setGroupVisible(R.id.menu_group_toc, false)
+                menu.setGroupVisible(R.id.menu_group_text, false)
+            }
+            else -> {
+                menu.setGroupVisible(R.id.menu_group_bookmark, false)
+                menu.setGroupVisible(R.id.menu_group_toc, true)
+                menu.setGroupVisible(R.id.menu_group_text, viewModel.bookData.value?.isLocalTxt == true)
+            }
         }
         menu.findItem(R.id.menu_use_replace)?.isChecked =
             AppConfig.tocUiUseReplace
@@ -165,6 +168,10 @@ class TocActivity : VMBaseActivity<ActivityChapterListBinding, TocViewModel>(),
                 requestCode = 2
             }
 
+            R.id.menu_export_obsidian -> viewModel.bookData.value?.let {
+                showDialogFragment(ObsidianExportDialog.newInstance(it.name, it.author))
+            }
+
             R.id.menu_log -> showDialogFragment<AppLogDialog>()
         }
         return super.onCompatOptionsItemSelected(item)
@@ -197,7 +204,7 @@ class TocActivity : VMBaseActivity<ActivityChapterListBinding, TocViewModel>(),
 
         override fun getItem(position: Int): Fragment {
             return when (position) {
-                1 -> BookmarkFragment()
+                1 -> BookmarkThoughtFragment()
                 else -> ChapterListFragment()
             }
         }
@@ -208,7 +215,7 @@ class TocActivity : VMBaseActivity<ActivityChapterListBinding, TocViewModel>(),
 
         override fun getPageTitle(position: Int): CharSequence {
             return when (position) {
-                1 -> getString(R.string.bookmark)
+                1 -> getString(R.string.bookmark_and_thought)
                 else -> getString(R.string.chapter_list)
             }
         }

@@ -1,10 +1,16 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string-array name="book_source_type">
+        <item>文本</item>
+        <item>文件</item>
+    </string-array>
+
     <string-array name="book_type">
         <item>文本</item>
         <item>音频</item>
         <item>图片</item>
         <item>文件</item>
+        <item>视频</item>
     </string-array>
 
     <string-array name="group_style">
@@ -55,6 +61,7 @@
         <item>icon4</item>
         <item>icon5</item>
         <item>icon6</item>
+        <item>icon7</item>
     </string-array>
 
     <string-array name="chinese_mode">

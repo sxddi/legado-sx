@@ -23,6 +23,7 @@ import io.legado.app.utils.replace
 import io.legado.app.utils.toastOnUi
 import kotlinx.coroutines.CancellationException
 import kotlinx.parcelize.IgnoredOnParcel
+import kotlin.jvm.Transient
 import kotlinx.parcelize.Parcelize
 import splitties.init.appCtx
 
@@ -55,7 +56,8 @@ data class BookChapter(
     var end: Long? = null,              // 章节终止位置
     var startFragmentId: String? = null,  //EPUB书籍当前章节的fragmentId
     var endFragmentId: String? = null,    //EPUB书籍下一章节的fragmentId
-    var variable: String? = null        //变量
+    var variable: String? = null,        //变量
+    var imgUrl: String? = null // 标题段评图或者视频封面
 ) : Parcelable, RuleDataInterface {
 
     @delegate:Transient
@@ -65,6 +67,30 @@ data class BookChapter(
         GSON.fromJsonObject<HashMap<String, String>>(variable).getOrNull() ?: hashMapOf()
     }
 
+    fun putImgUrl(value: String?) {
+        imgUrl =value
+        update()
+    }
+
+    fun putLyric(value: String?) { //存入歌词文本
+        if (super.putVariable("lyric", value)) {
+            variable = GSON.toJson(variableMap)
+            update()
+        }
+    }
+
+    fun putDanmaku(value: String?) { //存入弹幕文本
+        if (super.putVariable("danmaku", value)) {
+            variable = GSON.toJson(variableMap)
+            update()
+        }
+    }
+
+    fun update() {
+        appDb.bookChapterDao.update(this)
+    }
+
+    @Transient
     @Ignore
     @IgnoredOnParcel
     var titleMD5: String? = null
@@ -101,6 +127,7 @@ data class BookChapter(
         replaceRules: List<ReplaceRule>? = null,
         useReplace: Boolean = true,
         chineseConvert: Boolean = true,
+        replaceBook: ReplaceBook? = null
     ): String {
         var displayTitle = title.replace(AppPattern.rnRegex, "")
         if (chineseConvert) {
@@ -111,13 +138,16 @@ data class BookChapter(
         }
         if (useReplace && replaceRules != null) kotlin.run {
             replaceRules.forEach { item ->
-                if (item.pattern.isNotEmpty()) {
+                if (item.pattern.isNotEmpty() && !item.isHighlight) {
                     try {
                         val mDisplayTitle = if (item.isRegex) {
                             displayTitle.replace(
+                                item.name,
                                 item.regex,
                                 item.replacement,
-                                item.getValidTimeoutMillisecond()
+                                item.getValidTimeoutMillisecond(),
+                                this@BookChapter,
+                                replaceBook
                             )
                         } else {
                             displayTitle.replace(item.pattern, item.replacement)
@@ -125,10 +155,10 @@ data class BookChapter(
                         if (mDisplayTitle.isNotBlank()) {
                             displayTitle = mDisplayTitle
                         }
-                    } catch (e: RegexTimeoutException) {
+                    } catch (_: RegexTimeoutException) {
                         item.isEnabled = false
                         appDb.replaceRuleDao.update(item)
-                    } catch (e: CancellationException) {
+                    } catch (_: CancellationException) {
                         return@run
                     } catch (e: Exception) {
                         AppLog.put("${item.name}替换出错\n替换内容\n${displayTitle}", e)

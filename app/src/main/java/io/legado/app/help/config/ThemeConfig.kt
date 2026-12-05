@@ -1,11 +1,13 @@
 package io.legado.app.help.config
 
 import android.content.Context
-import android.graphics.Bitmap
+import android.content.res.Configuration
 import android.graphics.Color
+import android.graphics.drawable.Drawable
 import android.util.DisplayMetrics
 import androidx.annotation.Keep
 import androidx.appcompat.app.AppCompatDelegate
+import androidx.core.content.ContextCompat
 import androidx.core.graphics.toColorInt
 import io.legado.app.R
 import io.legado.app.constant.AppLog
@@ -30,9 +32,19 @@ import io.legado.app.utils.hexString
 import io.legado.app.utils.postEvent
 import io.legado.app.utils.printOnDebug
 import io.legado.app.utils.putPrefInt
+import io.legado.app.utils.putPrefString
 import io.legado.app.utils.stackBlur
 import splitties.init.appCtx
 import java.io.File
+import androidx.core.graphics.drawable.toDrawable
+import io.legado.app.help.coroutine.Coroutine
+import io.legado.app.help.http.newCallResponse
+import io.legado.app.help.http.okHttpClient
+import io.legado.app.utils.MD5Utils
+import io.legado.app.utils.getPrefBoolean
+import io.legado.app.utils.putPrefBoolean
+import io.legado.app.utils.toastOnUi
+import java.io.FileOutputStream
 
 @Keep
 object ThemeConfig {
@@ -43,6 +55,8 @@ object ThemeConfig {
         val cList = getConfigs() ?: DefaultData.themeConfigs
         ArrayList(cList)
     }
+
+    private var needClearImg = true
 
     fun getTheme() = when {
         AppConfig.isEInkMode -> Theme.EInk
@@ -59,6 +73,7 @@ object ThemeConfig {
         initNightMode()
         BookCover.upDefaultCover()
         postEvent(EventBus.RECREATE, "")
+        ReadBookConfig.updateHighlightRuleState()
     }
 
     fun applyDayNightInit(context: Context) {
@@ -76,33 +91,58 @@ object ThemeConfig {
         AppCompatDelegate.setDefaultNightMode(targetMode)
     }
 
-    fun getBgImage(context: Context, metrics: DisplayMetrics): Bitmap? {
-        val bgCfg = when (getTheme()) {
-            Theme.Light -> Pair(
-                context.getPrefString(PreferKey.bgImage),
-                context.getPrefInt(PreferKey.bgImageBlurring, 0)
-            )
-
-            Theme.Dark -> Pair(
-                context.getPrefString(PreferKey.bgImageN),
-                context.getPrefInt(PreferKey.bgImageNBlurring, 0)
-            )
-
-            else -> null
-        } ?: return null
-        if (bgCfg.first.isNullOrBlank()) return null
-        val bgImage = BitmapUtils
-            .decodeBitmap(bgCfg.first!!, metrics.widthPixels, metrics.heightPixels)
-        if (bgCfg.second == 0) {
-            return bgImage
+    /**
+     * 获取链接获取图片文件名
+     */
+    private fun getUrlToFile(url: String): String {
+        val suffix = when {
+            url.contains(".9.png", ignoreCase = true) -> ".9.png"
+            url.contains(".png", ignoreCase = true) -> ".png"
+            url.contains(".gif", ignoreCase = true) -> ".gif"
+            url.contains("webp", ignoreCase = true) -> ".webp"
+            else -> ".jpg"
         }
-        return bgImage?.stackBlur(bgCfg.second)
+        return MD5Utils.md5Encode16(url) + suffix
+    }
+
+    fun getBgImage(context: Context, metrics: DisplayMetrics): Drawable? {
+        val themeMode = getTheme()
+        val preferenceKey = when (themeMode) {
+            Theme.Light -> PreferKey.bgImage
+            Theme.Dark -> PreferKey.bgImageN
+            else -> return  null
+        }
+        var path = context.getPrefString(preferenceKey)
+        if (path.isNullOrBlank()) return null
+        if (path.startsWith("http")) {
+            val name = getUrlToFile(path)
+            val fileRoot = context.externalFiles
+            val filePath = FileUtils.getPath(fileRoot, preferenceKey, name)
+            if (!FileUtils.exist(filePath)) {
+                appCtx.toastOnUi("未缓存在线背景图\n请重新应用主题")
+                return null
+            }
+            path = filePath
+        }
+        if (path.endsWith(".9.png")) {
+            val bgDrawable = BitmapUtils.decodeNinePatchDrawable(path)
+            return bgDrawable
+        }
+        val bgImgBlu = when (themeMode) {
+            Theme.Light -> context.getPrefInt(PreferKey.bgImageBlurring, 0)
+            Theme.Dark -> context.getPrefInt(PreferKey.bgImageNBlurring, 0)
+            else -> 0
+        }
+        val bgImage = BitmapUtils
+            .decodeBitmap(path, metrics.widthPixels, metrics.heightPixels)
+        if (bgImgBlu == 0) {
+            return bgImage?.toDrawable(context.resources)
+        }
+        return bgImage?.stackBlur(bgImgBlu)?.toDrawable(context.resources)
     }
 
     fun upConfig() {
-        getConfigs()?.forEach { config ->
-            addConfig(config)
-        }
+        addConfigs(getConfigs())
     }
 
     fun save() {
@@ -131,13 +171,35 @@ object ThemeConfig {
         if (!validateConfig(newConfig)) {
             return
         }
+        var hasTheme = false
         configList.forEachIndexed { index, config ->
             if (newConfig.themeName == config.themeName) {
                 configList[index] = newConfig
-                return
+                hasTheme = true
+                return@forEachIndexed
             }
         }
-        configList.add(newConfig)
+        if (!hasTheme) {
+            configList.add(newConfig)
+        }
+        save()
+    }
+
+    fun addConfigs(newConfigs: List<Config>?) {
+        val newConfigs = newConfigs?.filter{
+            validateConfig(it)
+        }
+        if (newConfigs.isNullOrEmpty()) {
+            return
+        }
+        newConfigs.forEach { newConfig ->
+            val existingIndex = configList.indexOfFirst { it.themeName == newConfig.themeName }
+            if (existingIndex != -1) {
+                configList[existingIndex] = newConfig
+            } else {
+                configList.add(newConfig)
+            }
+        }
         save()
     }
 
@@ -147,6 +209,7 @@ object ThemeConfig {
             config.accentColor.toColorInt()
             config.backgroundColor.toColorInt()
             config.bottomBackground.toColorInt()
+            config.cardBackground?.toColorInt()
             return true
         } catch (_: Exception) {
             return false
@@ -168,29 +231,100 @@ object ThemeConfig {
 
     fun applyConfig(context: Context, config: Config) {
         try {
-            val primary = Color.parseColor(config.primaryColor)
-            val accent = Color.parseColor(config.accentColor)
-            val background = Color.parseColor(config.backgroundColor)
-            val bBackground = Color.parseColor(config.bottomBackground)
-            if (config.isNightTheme) {
+            if (needClearImg) {
+                needClearImg = false
+                clearBg(context)
+            }
+            val primary = config.primaryColor.toColorInt()
+            val accent = config.accentColor.toColorInt()
+            val background = config.backgroundColor.toColorInt()
+            val bBackground = config.bottomBackground.toColorInt()
+            val cardBackground = (config.cardBackground
+                ?: if (config.isNightTheme) "#2C2C2C" else "#F3EDF7").toColorInt()
+            val isNightTheme = config.isNightTheme
+            val transparentNavBar = config.transparentNavBar
+            val backgroundPath = config.backgroundImgPath
+            if (backgroundPath != null && backgroundPath.startsWith("http")) {
+                val fileRoot = context.externalFiles
+                val preferenceKey = if (isNightTheme) {
+                    PreferKey.bgImageN
+                } else {
+                    PreferKey.bgImage
+                }
+                val name = getUrlToFile(backgroundPath)
+                val fileFold = File(fileRoot, preferenceKey)
+                if (!fileFold.exists()) {
+                    fileFold.mkdirs()
+                }
+                val fileImg = File(fileFold, name)
+                if (!fileImg.exists()) {
+                    appCtx.toastOnUi("下载背景图片中...")
+                    Coroutine.async {
+                        kotlin.runCatching {
+                            val res = okHttpClient.newCallResponse(0) {
+                                url(backgroundPath)
+                            }
+                            res.body.byteStream().use { inputStream ->
+                                FileOutputStream(fileImg).use { outputStream ->
+                                    inputStream.copyTo(outputStream)
+                                }
+                            }
+                        }.onSuccess {
+                            appCtx.toastOnUi("背景图下载成功\n请重新应用主题")
+                        }.onFailure {
+                            appCtx.toastOnUi(it.localizedMessage)
+                        }
+                    }
+                    return
+                }
+            }
+            val backgroundBlur = config.backgroundImgBlur
+            val cardBgAlpha = config.cardBackgroundAlpha
+            if (isNightTheme) {
+                context.putPrefString(PreferKey.dNThemeName, config.themeName)
                 context.putPrefInt(PreferKey.cNPrimary, primary)
                 context.putPrefInt(PreferKey.cNAccent, accent)
                 context.putPrefInt(PreferKey.cNBackground, background)
                 context.putPrefInt(PreferKey.cNBBackground, bBackground)
+                context.putPrefInt(PreferKey.cNCardBg, cardBackground)
+                context.putPrefInt(PreferKey.cardBgNAlpha, cardBgAlpha)
+                context.putPrefBoolean(PreferKey.tNavBarN, transparentNavBar)
+                context.putPrefString(PreferKey.bgImageN, backgroundPath)
+                context.putPrefInt(PreferKey.bgImageNBlurring, backgroundBlur)
             } else {
+                context.putPrefString(PreferKey.dThemeName, config.themeName)
                 context.putPrefInt(PreferKey.cPrimary, primary)
                 context.putPrefInt(PreferKey.cAccent, accent)
                 context.putPrefInt(PreferKey.cBackground, background)
                 context.putPrefInt(PreferKey.cBBackground, bBackground)
+                context.putPrefInt(PreferKey.cCardBg, cardBackground)
+                context.putPrefInt(PreferKey.cardBgAlpha, cardBgAlpha)
+                context.putPrefBoolean(PreferKey.tNavBar, transparentNavBar)
+                context.putPrefString(PreferKey.bgImage, backgroundPath)
+                context.putPrefInt(PreferKey.bgImageBlurring, backgroundBlur)
             }
-            AppConfig.isNightTheme = config.isNightTheme
+            AppConfig.isNightTheme = isNightTheme
             applyDayNight(context)
         } catch (e: Exception) {
             AppLog.put("设置主题出错\n$e", e, true)
         }
     }
 
-    fun saveDayTheme(context: Context, name: String) {
+    fun getDurConfig(context: Context): Config {
+        val isNight = AppConfig.isNightTheme
+        val name = if (isNight) {
+            context.getPrefString(PreferKey.dNThemeName) ?: ""
+        } else {
+            context.getPrefString(PreferKey.dThemeName) ?: ""
+        }
+        return if (isNight) {
+            getNightTheme(context, name)
+        } else {
+            getDayTheme(context, name)
+        }
+    }
+
+    private fun getDayTheme(context: Context, name: String): Config {
         val primary =
             context.getPrefInt(PreferKey.cPrimary, context.getCompatColor(R.color.md_brown_500))
         val accent =
@@ -199,18 +333,37 @@ object ThemeConfig {
             context.getPrefInt(PreferKey.cBackground, context.getCompatColor(R.color.md_grey_100))
         val bBackground =
             context.getPrefInt(PreferKey.cBBackground, context.getCompatColor(R.color.md_grey_200))
-        val config = Config(
+        val transparentNavBar =
+            context.getPrefBoolean(PreferKey.tNavBar, false)
+        val cardBg =
+            context.getPrefInt(PreferKey.cCardBg, context.getCompatColor(R.color.md3_surfaceContainer))
+        val cardBgAlpha = context.getPrefInt(PreferKey.cardBgAlpha, 100)
+        val bgImgPath =
+            context.getPrefString(PreferKey.bgImage)
+        val bgImgBlur =
+            context.getPrefInt(PreferKey.bgImageBlurring, 0)
+
+        return Config(
             themeName = name,
             isNightTheme = false,
             primaryColor = "#${primary.hexString}",
             accentColor = "#${accent.hexString}",
             backgroundColor = "#${background.hexString}",
-            bottomBackground = "#${bBackground.hexString}"
+            bottomBackground = "#${bBackground.hexString}",
+            cardBackground = "#${cardBg.hexString}",
+            cardBackgroundAlpha = cardBgAlpha,
+            transparentNavBar = transparentNavBar,
+            backgroundImgPath = bgImgPath,
+            backgroundImgBlur = bgImgBlur
         )
+    }
+
+    fun saveDayTheme(context: Context, name: String) {
+        val config = getDayTheme(context, name)
         addConfig(config)
     }
 
-    fun saveNightTheme(context: Context, name: String) {
+    private fun getNightTheme(context: Context, name: String): Config {
         val primary =
             context.getPrefInt(
                 PreferKey.cNPrimary,
@@ -225,15 +378,48 @@ object ThemeConfig {
             context.getPrefInt(PreferKey.cNBackground, context.getCompatColor(R.color.md_grey_900))
         val bBackground =
             context.getPrefInt(PreferKey.cNBBackground, context.getCompatColor(R.color.md_grey_850))
-        val config = Config(
+        val transparentNavBar =
+            context.getPrefBoolean(PreferKey.tNavBarN, false)
+        val cardBg =
+            context.getPrefInt(PreferKey.cNCardBg, context.getCompatColor(R.color.md3_surfaceContainer))
+        val cardBgAlpha = context.getPrefInt(PreferKey.cardBgNAlpha, 100)
+        val bgImgPath =
+            context.getPrefString(PreferKey.bgImageN)
+        val bgImgBlur =
+            context.getPrefInt(PreferKey.bgImageNBlurring, 0)
+        return Config(
             themeName = name,
             isNightTheme = true,
             primaryColor = "#${primary.hexString}",
             accentColor = "#${accent.hexString}",
             backgroundColor = "#${background.hexString}",
-            bottomBackground = "#${bBackground.hexString}"
+            bottomBackground = "#${bBackground.hexString}",
+            cardBackground = "#${cardBg.hexString}",
+            cardBackgroundAlpha = cardBgAlpha,
+            transparentNavBar = transparentNavBar,
+            backgroundImgPath = bgImgPath,
+            backgroundImgBlur = bgImgBlur
         )
+    }
+
+    fun saveNightTheme(context: Context, name: String) {
+        val config = getNightTheme(context, name)
         addConfig(config)
+    }
+
+    /**
+     * 按指定的日夜模式取色
+     *
+     * applyTheme() 在 initNightMode() 之前执行，此刻 Activity 的资源配置还是旧模式，
+     * 直接用 getCompatColor(R.color.md3_surfaceContainer) 会把日间的浅色值写进深色主题
+     * （反之亦然），结果就是深色模式下卡片仍是浅色底、配白字看不清。
+     * 这里强制按目标模式构造 Context 取色，避免把错误的值缓存进 ThemeStore。
+     */
+    private fun Context.getColorForMode(resId: Int, night: Boolean): Int {
+        val config = Configuration(resources.configuration)
+        config.uiMode = (config.uiMode and Configuration.UI_MODE_NIGHT_MASK.inv()) or
+            (if (night) Configuration.UI_MODE_NIGHT_YES else Configuration.UI_MODE_NIGHT_NO)
+        return ContextCompat.getColor(createConfigurationContext(config), resId)
     }
 
     /**
@@ -247,6 +433,8 @@ object ThemeConfig {
                     .accentColor(Color.BLACK)
                     .backgroundColor(Color.WHITE)
                     .bottomBackground(Color.WHITE)
+                    .cardBackground(Color.WHITE)
+                    .transparentNavBar(false)
                     .apply()
             }
 
@@ -263,11 +451,23 @@ object ThemeConfig {
                 }
                 val bBackground =
                     getPrefInt(PreferKey.cNBBackground, getCompatColor(R.color.md_grey_850))
+                val transparentNavBar =
+                    getPrefBoolean(PreferKey.tNavBarN, false)
+                var cardBg =
+                    getPrefInt(PreferKey.cNCardBg, getColorForMode(R.color.md3_surfaceContainer, true))
+                // 已保存过的夜间卡片色若是浅色（旧版本在切换瞬间取错值写进来的），纠正为深色卡片
+                if (ColorUtils.isColorLight(cardBg)) {
+                    cardBg = getColorForMode(R.color.md3_surfaceContainer, true)
+                    putPrefInt(PreferKey.cNCardBg, cardBg)
+                }
+                val cardBgAlpha = getPrefInt(PreferKey.cardBgNAlpha, 100) / 100f
                 ThemeStore.editTheme(this)
                     .primaryColor(ColorUtils.withAlpha(primary, 1f))
                     .accentColor(ColorUtils.withAlpha(accent, 1f))
                     .backgroundColor(ColorUtils.withAlpha(background, 1f))
                     .bottomBackground(ColorUtils.withAlpha(bBackground, 1f))
+                    .cardBackground(ColorUtils.withAlpha(cardBg, cardBgAlpha))
+                    .transparentNavBar(transparentNavBar)
                     .apply()
             }
 
@@ -284,26 +484,51 @@ object ThemeConfig {
                 }
                 val bBackground =
                     getPrefInt(PreferKey.cBBackground, getCompatColor(R.color.md_grey_200))
+                val transparentNavBar =
+                    getPrefBoolean(PreferKey.tNavBar, false)
+                val cardBg =
+                    getPrefInt(PreferKey.cCardBg, getColorForMode(R.color.md3_surfaceContainer, false))
+                val cardBgAlpha = getPrefInt(PreferKey.cardBgAlpha, 100) / 100f
                 ThemeStore.editTheme(this)
                     .primaryColor(ColorUtils.withAlpha(primary, 1f))
                     .accentColor(ColorUtils.withAlpha(accent, 1f))
                     .backgroundColor(ColorUtils.withAlpha(background, 1f))
                     .bottomBackground(ColorUtils.withAlpha(bBackground, 1f))
+                    .cardBackground(ColorUtils.withAlpha(cardBg, cardBgAlpha))
+                    .transparentNavBar(transparentNavBar)
                     .apply()
             }
         }
     }
 
-    fun clearBg() {
-        val bgImagePath = appCtx.getPrefString(PreferKey.bgImage)
+    fun clearBg(context: Context) {
+        val (nightConfigs, dayConfigs) = configList.partition { it.isNightTheme }
+        val fileRoot = context.externalFiles
+        val nightBackgroundImgPaths = nightConfigs.mapNotNull {
+            val path = it.backgroundImgPath ?: return@mapNotNull null
+            if (path.startsWith("http")) {
+                val name = getUrlToFile(path)
+                FileUtils.getPath(fileRoot, PreferKey.bgImageN, name)
+            } else {
+                path
+            }
+        }
+        val dayBackgroundImgPaths = dayConfigs.mapNotNull {
+            val path = it.backgroundImgPath ?: return@mapNotNull null
+            if (path.startsWith("http")) {
+                val name = getUrlToFile(path)
+                FileUtils.getPath(fileRoot, PreferKey.bgImage, name)
+            } else {
+                path
+            }
+        }
         appCtx.externalFiles.getFile(PreferKey.bgImage).listFiles()?.forEach {
-            if (it.absolutePath != bgImagePath) {
+            if (!dayBackgroundImgPaths.contains(it.absolutePath)) {
                 it.delete()
             }
         }
-        val bgImageNPath = appCtx.getPrefString(PreferKey.bgImageN)
         appCtx.externalFiles.getFile(PreferKey.bgImageN).listFiles()?.forEach {
-            if (it.absolutePath != bgImageNPath) {
+            if (!nightBackgroundImgPaths.contains(it.absolutePath)) {
                 it.delete()
             }
         }
@@ -316,7 +541,12 @@ object ThemeConfig {
         var primaryColor: String,
         var accentColor: String,
         var backgroundColor: String,
-        var bottomBackground: String
+        var bottomBackground: String,
+        var cardBackground: String? = "#F3EDF7",
+        var cardBackgroundAlpha: Int = 100,
+        var transparentNavBar: Boolean,
+        var backgroundImgPath: String?,
+        var backgroundImgBlur: Int
     ) {
 
         override fun hashCode(): Int {
@@ -332,9 +562,26 @@ object ThemeConfig {
                         && other.accentColor == accentColor
                         && other.backgroundColor == backgroundColor
                         && other.bottomBackground == bottomBackground
+                        && other.cardBackground == cardBackground
+                        && other.transparentNavBar == transparentNavBar
+                        && other.backgroundImgPath == backgroundImgPath
+                        && other.backgroundImgBlur == backgroundImgBlur
             }
             return false
         }
+
+        fun toMap() = mapOf(
+            "themeName" to themeName,
+            "isNightTheme" to isNightTheme,
+            "primaryColor" to primaryColor,
+            "accentColor" to accentColor,
+            "backgroundColor" to backgroundColor,
+            "bottomBackground" to bottomBackground,
+            "cardBackground" to cardBackground,
+            "transparentNavBar" to transparentNavBar,
+            "backgroundImgPath" to backgroundImgPath,
+            "backgroundImgBlur" to backgroundImgBlur
+        )
 
     }
 

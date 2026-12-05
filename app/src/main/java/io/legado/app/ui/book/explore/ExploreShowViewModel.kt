@@ -26,7 +26,10 @@ class ExploreShowViewModel(application: Application) : BaseViewModel(application
     val bookshelf: MutableSet<String> = ConcurrentHashMap.newKeySet()
     val upAdapterLiveData = MutableLiveData<String>()
     val booksData = MutableLiveData<List<SearchBook>>()
+    val addBooksData = MutableLiveData<List<SearchBook>>()
     val errorLiveData = MutableLiveData<String>()
+    val errorTopLiveData = MutableLiveData<String>()
+    val pageLiveData = MutableLiveData<Int>()
     private var bookSource: BookSource? = null
     private var exploreUrl: String? = null
     private var page = 1
@@ -41,6 +44,8 @@ class ExploreShowViewModel(application: Application) : BaseViewModel(application
                         keys.add("${it.name}-${it.author}")
                         keys.add(it.name)
                         keys.add(it.bookUrl)
+                        // 来源维度键：同名书来自不同来源时不算“已在书架”，允许多来源同存
+                        keys.add("${it.origin}-${it.name}-${it.author}")
                     }
                 keys
             }.catch {
@@ -66,16 +71,46 @@ class ExploreShowViewModel(application: Application) : BaseViewModel(application
         }
     }
 
+    /**
+     * 上滑触发的增量更新
+     */
+    fun explore(page: Int) {
+        val source = bookSource
+        val url = exploreUrl
+        if (source == null || url == null) return
+        WebBook.exploreBook(viewModelScope, source, url, page)
+            .timeout(if (BuildConfig.DEBUG) 0L else 60000L)
+            .onSuccess(IO) { searchBooks ->
+                val newBooks = linkedSetOf<SearchBook>()
+                newBooks.addAll(searchBooks)
+                newBooks.addAll(books)
+                books = newBooks
+                addBooksData.postValue(searchBooks)
+                appDb.searchBookDao.insert(*searchBooks.toTypedArray())
+                pageLiveData.postValue(page)
+            }.onError {
+                it.printOnDebug()
+                errorTopLiveData.postValue(it.stackTraceStr)
+            }
+    }
+    fun skipPage(page: Int) {
+        if (page > 0) {
+            books.clear()
+            this.page = page
+        }
+    }
+
     fun explore() {
         val source = bookSource
         val url = exploreUrl
         if (source == null || url == null) return
         WebBook.exploreBook(viewModelScope, source, url, page)
-            .timeout(if (BuildConfig.DEBUG) 0L else 30000L)
+            .timeout(if (BuildConfig.DEBUG) 0L else 60000L)
             .onSuccess(IO) { searchBooks ->
                 books.addAll(searchBooks)
                 booksData.postValue(books.toList())
                 appDb.searchBookDao.insert(*searchBooks.toTypedArray())
+                pageLiveData.postValue(page)
                 page++
             }.onError {
                 it.printOnDebug()
@@ -87,8 +122,10 @@ class ExploreShowViewModel(application: Application) : BaseViewModel(application
         val name = book.name
         val author = book.author
         val bookUrl = book.bookUrl
-        val key = if (author.isNotBlank()) "$name-$author" else name
-        return bookshelf.contains(key) || bookshelf.contains(bookUrl)
+        val originKey = "${book.origin}-$name-$author"
+        // bookUrl 命中 = 同一本书；来源键命中 = 同源同名书；
+        // 仅同名但来源不同时不标记，允许本地书与多来源在线书共存
+        return bookshelf.contains(bookUrl) || bookshelf.contains(originKey)
     }
 
 }

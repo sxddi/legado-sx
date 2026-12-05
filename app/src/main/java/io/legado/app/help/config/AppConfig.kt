@@ -6,12 +6,15 @@ import io.legado.app.BuildConfig
 import io.legado.app.constant.AppConst
 import io.legado.app.constant.PreferKey
 import io.legado.app.data.appDb
+import io.legado.app.utils.GSON
 import io.legado.app.utils.canvasrecorder.CanvasRecorderFactory
+import io.legado.app.utils.fromJsonObject
 import io.legado.app.utils.getPrefBoolean
 import io.legado.app.utils.getPrefInt
 import io.legado.app.utils.getPrefLong
 import io.legado.app.utils.getPrefString
 import io.legado.app.utils.isNightMode
+import io.legado.app.utils.parseIpsFromString
 import io.legado.app.utils.putPrefBoolean
 import io.legado.app.utils.putPrefInt
 import io.legado.app.utils.putPrefLong
@@ -20,12 +23,17 @@ import io.legado.app.utils.removePref
 import io.legado.app.utils.sysConfiguration
 import io.legado.app.utils.toastOnUi
 import splitties.init.appCtx
+import java.net.InetAddress
 
 @Suppress("MemberVisibilityCanBePrivate", "ConstPropertyName")
 object AppConfig : SharedPreferences.OnSharedPreferenceChangeListener {
     val isCronet = appCtx.getPrefBoolean(PreferKey.cronet)
     var useAntiAlias = appCtx.getPrefBoolean(PreferKey.antiAlias)
     var userAgent: String = getPrefUserAgent()
+    var customHosts = appCtx.getPrefString(PreferKey.customHosts)
+    var editTheme = appCtx.getPrefInt(PreferKey.editTheme, 0)
+    var editThemeDark = appCtx.getPrefInt(PreferKey.editThemeDark, 0)
+    var editTemeAuto = appCtx.getPrefBoolean(PreferKey.editTemeAuto)
     var isEInkMode = appCtx.getPrefString(PreferKey.themeMode) == "3"
     var clickActionTL = appCtx.getPrefInt(PreferKey.clickActionTL, 2)
     var clickActionTC = appCtx.getPrefInt(PreferKey.clickActionTC, 2)
@@ -41,12 +49,26 @@ object AppConfig : SharedPreferences.OnSharedPreferenceChangeListener {
     var optimizeRender = CanvasRecorderFactory.isSupport
             && appCtx.getPrefBoolean(PreferKey.optimizeRender, false)
     var recordLog = appCtx.getPrefBoolean(PreferKey.recordLog)
+    var editFontScale = appCtx.getPrefInt(PreferKey.editFontScale, 16)
+    var editNonPrintable = appCtx.getPrefInt(PreferKey.editNonPrintable, 0)
+    var editAutoWrap = appCtx.getPrefBoolean(PreferKey.editAutoWrap, true)
+    var editAutoComplete = appCtx.getPrefBoolean(PreferKey.editAutoComplete, true)
+    var showBoardLine = appCtx.getPrefInt(PreferKey.showBoardLine, 1)
+    var adaptSpecialStyle = appCtx.getPrefBoolean(PreferKey.adaptSpecialStyle, true)
 
     override fun onSharedPreferenceChanged(sharedPreferences: SharedPreferences?, key: String?) {
         when (key) {
+            PreferKey.editFontScale -> editFontScale = appCtx.getPrefInt(PreferKey.editFontScale, 16)
+            PreferKey.editNonPrintable -> editNonPrintable = appCtx.getPrefInt(PreferKey.editNonPrintable, 0)
+            PreferKey.editAutoWrap -> editAutoWrap = appCtx.getPrefBoolean(PreferKey.editAutoWrap, true)
+            PreferKey.editAutoComplete -> editAutoComplete = appCtx.getPrefBoolean(PreferKey.editAutoComplete, true)
+            PreferKey.showBoardLine -> showBoardLine = appCtx.getPrefInt(PreferKey.showBoardLine, 1)
+            PreferKey.adaptSpecialStyle -> adaptSpecialStyle = appCtx.getPrefBoolean(PreferKey.adaptSpecialStyle, true)
+
             PreferKey.themeMode -> {
                 themeMode = appCtx.getPrefString(PreferKey.themeMode, "0")
                 isEInkMode = themeMode == "3"
+                ReadBookConfig.updateHighlightRuleState()
             }
 
             PreferKey.clickActionTL -> clickActionTL =
@@ -84,6 +106,18 @@ object AppConfig : SharedPreferences.OnSharedPreferenceChangeListener {
 
             PreferKey.userAgent -> userAgent = getPrefUserAgent()
 
+            PreferKey.customHosts -> {
+                customHosts = appCtx.getPrefString(PreferKey.customHosts)
+                _hostMap = null
+                _addressCache = null
+            }
+
+            PreferKey.editTheme -> editTheme = appCtx.getPrefInt(PreferKey.editTheme, 0)
+
+            PreferKey.editThemeDark -> editThemeDark = appCtx.getPrefInt(PreferKey.editThemeDark, 0)
+
+            PreferKey.editTemeAuto -> editTemeAuto = appCtx.getPrefBoolean(PreferKey.editTemeAuto)
+
             PreferKey.antiAlias -> useAntiAlias = appCtx.getPrefBoolean(PreferKey.antiAlias)
 
             PreferKey.useDefaultCover -> useDefaultCover =
@@ -96,6 +130,35 @@ object AppConfig : SharedPreferences.OnSharedPreferenceChangeListener {
 
         }
     }
+
+    //dns配置
+    private var _hostMap: Map<String, Any?>? = null
+    val hostMap: Map<String, Any?>
+        get() = _hostMap ?: run {
+            val cache = GSON.fromJsonObject<Map<String, Any?>>(customHosts).getOrNull() ?: emptyMap()
+            _hostMap = cache
+            cache
+        }
+    private var _addressCache: Map<String, List<InetAddress>>? = null
+    val addressCache: Map<String, List<InetAddress>>
+        get() = _addressCache ?: run {
+            val cache = hostMap.mapNotNull { (host, ipValue) ->
+                val addresses = when (ipValue) {
+                    is String -> ipValue.parseIpsFromString()
+                    is List<*> -> ipValue.parseIpsFromList()
+                    else -> null
+                }
+                addresses?.let { host to it }
+            }.toMap()
+            _addressCache = cache
+            cache
+        }
+    private fun List<*>.parseIpsFromList(): List<InetAddress> =
+        mapNotNull { element ->
+            (element as? String)?.trim()?.takeIf { it.isNotEmpty() }
+                ?.runCatching { InetAddress.getByName(this) }
+                ?.getOrNull()
+        }
 
     var isNightTheme: Boolean
         get() = when (themeMode) {
@@ -112,6 +175,21 @@ object AppConfig : SharedPreferences.OnSharedPreferenceChangeListener {
                     appCtx.putPrefString(PreferKey.themeMode, "1")
                 }
             }
+        }
+    var showBookname: Int
+        get() = appCtx.getPrefInt(PreferKey.showBooknameLayout, 0)
+        set(value) {
+            appCtx.putPrefInt(PreferKey.showBooknameLayout, value)
+        }
+    var showNameGradient: Boolean
+        get() = appCtx.getPrefBoolean(PreferKey.showNameGradient, true)
+        set(value) {
+            appCtx.putPrefBoolean(PreferKey.showNameGradient, value)
+        }
+    var bookshelfMargin: Int
+        get() = appCtx.getPrefInt(PreferKey.bookshelfMargin, 12)
+        set(value) {
+            appCtx.putPrefInt(PreferKey.bookshelfMargin, value)
         }
 
     var showUnread: Boolean
@@ -224,6 +302,9 @@ object AppConfig : SharedPreferences.OnSharedPreferenceChangeListener {
 
     val autoRefreshBook: Boolean
         get() = appCtx.getPrefBoolean(PreferKey.autoRefresh)
+
+    val onlyUpdateRead: Boolean
+        get() = appCtx.getPrefBoolean(PreferKey.onlyUpdateRead)
 
     var enableReview: Boolean
         get() = BuildConfig.DEBUG && appCtx.getPrefBoolean(PreferKey.enableReview, false)
@@ -447,12 +528,14 @@ object AppConfig : SharedPreferences.OnSharedPreferenceChangeListener {
         set(value) {
             appCtx.putPrefBoolean(PreferKey.importKeepEnable, value)
         }
-
-    var previewImageByClick: Boolean
-        get() = appCtx.getPrefBoolean(PreferKey.previewImageByClick, false)
+    var importShowComment: Boolean
+        get() = appCtx.getPrefBoolean(PreferKey.importShowComment, false)
         set(value) {
-            appCtx.putPrefBoolean(PreferKey.previewImageByClick, value)
+            appCtx.putPrefBoolean(PreferKey.importShowComment, value)
         }
+
+    val clickImgWay: String?
+        get() = appCtx.getPrefString(PreferKey.clickImgWay)
 
     var preDownloadNum
         get() = appCtx.getPrefInt(PreferKey.preDownloadNum, 10)
@@ -534,6 +617,12 @@ object AppConfig : SharedPreferences.OnSharedPreferenceChangeListener {
         get() = appCtx.getPrefInt(PreferKey.pageTouchSlop, 0)
         set(value) {
             appCtx.putPrefInt(PreferKey.pageTouchSlop, value)
+        }
+
+    var pageTouchClick: Int
+        get() = appCtx.getPrefInt(PreferKey.pageTouchClick, 0)
+        set(value) {
+            appCtx.putPrefInt(PreferKey.pageTouchClick, value)
         }
 
     var bookshelfSort: Int
@@ -738,5 +827,60 @@ object AppConfig : SharedPreferences.OnSharedPreferenceChangeListener {
             appCtx.putPrefBoolean(PreferKey.welcomeShowIconDark, value)
         }
 
+    val autoUpdateVariant get() = appCtx.getPrefBoolean("autoUpdateVariant", true)
+    
+    var thoughtShareStyle: Int
+        get() = appCtx.getPrefInt(PreferKey.thoughtShareStyle, 0)
+        set(value) {
+            appCtx.putPrefInt(PreferKey.thoughtShareStyle, value)
+        }
+
+    var obsidianExportMethod: Int
+        get() = appCtx.getPrefInt(PreferKey.obsidianExportMethod, 0)
+        set(value) {
+            appCtx.putPrefInt(PreferKey.obsidianExportMethod, value)
+        }
+
+    var obsidianApiUrl: String
+        get() = appCtx.getPrefString(PreferKey.obsidianApiUrl, "http://localhost:27124") ?: "http://localhost:27124"
+        set(value) {
+            appCtx.putPrefString(PreferKey.obsidianApiUrl, value)
+        }
+
+    var obsidianApiKey: String
+        get() = appCtx.getPrefString(PreferKey.obsidianApiKey, "") ?: ""
+        set(value) {
+            appCtx.putPrefString(PreferKey.obsidianApiKey, value)
+        }
+
+    var obsidianVaultSubPath: String
+        get() = appCtx.getPrefString(PreferKey.obsidianVaultSubPath, "") ?: ""
+        set(value) {
+            appCtx.putPrefString(PreferKey.obsidianVaultSubPath, value)
+        }
+
+    var obsidianLocalDirUri: String?
+        get() = appCtx.getPrefString(PreferKey.obsidianLocalDirUri)
+        set(value) {
+            if (value.isNullOrEmpty()) appCtx.removePref(PreferKey.obsidianLocalDirUri)
+            else appCtx.putPrefString(PreferKey.obsidianLocalDirUri, value)
+        }
+
+    // 思考下划线默认样式
+    var thoughtUnderlineStyle: Int
+        get() = appCtx.getPrefInt("thoughtUnderlineStyle", 0)
+        set(value) { appCtx.putPrefInt("thoughtUnderlineStyle", value) }
+
+    var thoughtUnderlineWeight: Float
+        get() = appCtx.getPrefInt("thoughtUnderlineWeight", 25) / 10f
+        set(value) { appCtx.putPrefInt("thoughtUnderlineWeight", (value * 10).toInt()) }
+
+    var thoughtUnderlineColor: String
+        get() = appCtx.getPrefString("thoughtUnderlineColor", "") ?: ""
+        set(value) { appCtx.putPrefString("thoughtUnderlineColor", value) }
+
+    var obsidianAutoExport: Boolean
+        get() = appCtx.getPrefBoolean(PreferKey.obsidianAutoExport, false)
+        set(value) { appCtx.putPrefBoolean(PreferKey.obsidianAutoExport, value) }
 }
 

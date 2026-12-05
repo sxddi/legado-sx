@@ -5,8 +5,11 @@ import fi.iki.elonen.NanoHTTPD
 import io.legado.app.api.ReturnData
 import io.legado.app.api.controller.BookController
 import io.legado.app.api.controller.BookSourceController
+import io.legado.app.api.controller.BookThoughtController
+import io.legado.app.api.controller.ReadRecordController
 import io.legado.app.api.controller.ReplaceRuleController
 import io.legado.app.api.controller.RssSourceController
+import io.legado.app.api.controller.ThemeController
 import io.legado.app.help.coroutine.Coroutine
 import io.legado.app.service.WebService
 import io.legado.app.utils.GSON
@@ -66,6 +69,11 @@ class HttpServer(port: Int) : NanoHTTPD(port) {
                             "/saveReplaceRule" -> ReplaceRuleController.saveRule(postData)
                             "/deleteReplaceRule" -> ReplaceRuleController.delete(postData)
                             "/testReplaceRule" -> ReplaceRuleController.testRule(postData)
+                            "/saveBookThought" -> BookThoughtController.saveBookThought(postData)
+                            "/deleteBookThought" -> BookThoughtController.deleteBookThought(postData)
+                            "/saveThemeConfig" -> ThemeController.saveThemeConfig(postData)
+                            "/deleteThemeConfig" -> ThemeController.deleteThemeConfig(postData)
+                            "/applyThemeConfig" -> ThemeController.applyThemeConfig(postData)
                             else -> null
                         }
                     }
@@ -87,6 +95,12 @@ class HttpServer(port: Int) : NanoHTTPD(port) {
                         "/getRssSource" -> RssSourceController.getSource(parameters)
                         "/getRssSources" -> RssSourceController.sources
                         "/getReplaceRules" -> ReplaceRuleController.allRules
+                        "/getBookThoughts" -> BookThoughtController.getBookThoughts(parameters)
+                        "/getThoughtsByChapter" -> BookThoughtController.getThoughtsByChapter(parameters)
+                        "/getReadRecords" -> ReadRecordController.getReadRecords(parameters)
+                        "/getReadTime" -> ReadRecordController.getReadTime(parameters)
+                        "/getDetailedReadRecords" -> ReadRecordController.getDetailedReadRecords(parameters)
+                        "/getThemeConfigs" -> ThemeController.allThemeConfigs
                         else -> null
                     }
                 }

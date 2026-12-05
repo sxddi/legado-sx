@@ -9,6 +9,7 @@ import io.legado.app.base.BaseViewModel
 import io.legado.app.constant.AppConst
 import io.legado.app.constant.AppLog
 import io.legado.app.constant.AppPattern
+import io.legado.app.constant.PreferKey
 import io.legado.app.data.appDb
 import io.legado.app.data.entities.Book
 import io.legado.app.data.entities.BookChapter
@@ -29,6 +30,8 @@ import io.legado.app.utils.internString
 import io.legado.app.utils.mapParallel
 import io.legado.app.utils.mapParallelSafe
 import io.legado.app.utils.onEachIndexed
+import io.legado.app.utils.getPrefStringSet
+import io.legado.app.utils.putPrefStringSet
 import io.legado.app.utils.toastOnUi
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers.IO
@@ -95,6 +98,68 @@ open class ChangeBookSourceViewModel(application: Application) : BaseViewModel(a
             .thenByDescending { it.chapterWordCount }
             .thenBy { it.originOrder }
     }
+
+    /** 当前书籍正在使用的书源 */
+    val curOrigin: String
+        get() = oldBook?.origin ?: ""
+
+    fun getPinnedOrigins(): MutableSet<String> {
+        return context.getPrefStringSet(PreferKey.changeSourcePinned, mutableSetOf())
+            ?.toMutableSet() ?: mutableSetOf()
+    }
+
+    fun isPinned(origin: String): Boolean = getPinnedOrigins().contains(origin)
+
+    /**
+     * 换源结果置顶：
+     * 1. 当前正在使用的源永远排第一，即使还没搜到也补一条占位项，方便第一时间切回；
+     * 2. 手动收藏（长按 → 置顶显示）的源紧随其后，其余保持原有排序。
+     */
+    private fun pinToTop(sorted: List<SearchBook>): List<SearchBook> {
+        val pinned = getPinnedOrigins()
+        val current = curOrigin
+        if (pinned.isEmpty() && current.isEmpty()) return sorted
+        val top = sorted.filter { it.origin == current || it.origin in pinned }
+        val rest = sorted.filterNot { it.origin == current || it.origin in pinned }
+        val result = ArrayList<SearchBook>(sorted.size + pinned.size + 1)
+        if (current.isNotEmpty() && top.none { it.origin == current }) {
+            // 当前源还没出现在搜索结果里（可能搜索失败或排在很后面），补一条在首位
+            oldBook?.toSearchBook()?.let { result.add(it) }
+        }
+        // 当前源排最前，其余置顶源保持原排序
+        top.firstOrNull { it.origin == current }?.let { result.add(it) }
+        top.filterNot { it.origin == current }.forEach { result.add(it) }
+        // 收藏的源如果本次没搜到（搜索失败、超时或不在当前分组），补占位条目保持在顶部，
+        // 点击占位条目会单独搜索该源获取详情
+        val present = HashSet<String>().apply { result.forEach { add(it.origin) } }
+        pinned.filterNot { it in present }.forEach { origin ->
+            appDb.bookSourceDao.getBookSourcePart(origin)?.let { part ->
+                result.add(
+                    SearchBook(
+                        bookUrl = "pinned://$origin",
+                        origin = origin,
+                        originName = part.bookSourceName,
+                        name = name,
+                        author = author
+                    )
+                )
+            }
+        }
+        result.addAll(rest)
+        return result
+    }
+
+    /**
+     * 收藏/取消收藏某个源，收藏后会在换源列表顶部显示
+     */
+    fun togglePin(searchBook: SearchBook) {
+        val pinned = getPinnedOrigins()
+        if (!pinned.remove(searchBook.origin)) {
+            pinned.add(searchBook.origin)
+        }
+        context.putPrefStringSet(PreferKey.changeSourcePinned, pinned)
+        searchCallback?.upAdapter()
+    }
     private var task: Job? = null
     val bookMap = ConcurrentHashMap<String, Book>()
     val searchDataFlow = callbackFlow {
@@ -138,7 +203,7 @@ open class ChangeBookSourceViewModel(application: Application) : BaseViewModel(a
             } else {
                 defaultComparator
             }
-            searchBooks.sortedWith(comparator)
+            searchBooks.sortedWith(comparator).let { pinToTop(it) }
         }.onFailure {
             AppLog.put("换源排序出错\n${it.localizedMessage}", it)
         }.getOrDefault(searchBooks)
@@ -264,7 +329,7 @@ open class ChangeBookSourceViewModel(application: Application) : BaseViewModel(a
         val loadWordCount = AppConfig.changeSourceLoadWordCount
         val resultBooks = WebBook.searchBookAwait(
             source, name,
-            filter = { fName, fAuthor ->
+            filter = { fName, fAuthor, _ ->
                 fName == name && (!checkAuthor || fAuthor.contains(author))
             })
         resultBooks.forEach { searchBook ->

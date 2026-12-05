@@ -21,9 +21,11 @@ import io.legado.app.help.AppWebDav
 import io.legado.app.help.book.BookHelp
 import io.legado.app.help.book.ContentProcessor
 import io.legado.app.help.book.getExportFileName
+import io.legado.app.help.book.isLocal
 import io.legado.app.help.book.isLocalModified
 import io.legado.app.help.config.AppConfig
 import io.legado.app.model.ReadBook
+import io.legado.app.model.webBook.WebBook
 import io.legado.app.model.localBook.LocalBook
 import io.legado.app.ui.book.cache.CacheActivity
 import io.legado.app.utils.FileDoc
@@ -44,9 +46,11 @@ import io.legado.app.utils.postEvent
 import io.legado.app.utils.servicePendingIntent
 import io.legado.app.utils.toastOnUi
 import io.legado.app.utils.writeFile
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers.IO
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.collectIndexed
 import kotlinx.coroutines.flow.flow
@@ -68,7 +72,6 @@ import splitties.init.appCtx
 import splitties.systemservices.notificationManager
 import java.nio.charset.Charset
 import java.util.concurrent.ConcurrentHashMap
-import kotlin.coroutines.coroutineContext
 import kotlin.math.min
 
 /**
@@ -85,7 +88,9 @@ class ExportBookService : BaseService() {
         val path: String,
         val type: String,
         val epubSize: Int = 1,
-        val epubScope: String? = null
+        val epubScope: String? = null,
+        val useReplace: Boolean = false,
+        val cacheFirst: Boolean = false
     )
 
     private val groupKey = "${appCtx.packageName}.exportBook"
@@ -103,7 +108,9 @@ class ExportBookService : BaseService() {
                         path = intent.getStringExtra("exportPath")!!,
                         type = intent.getStringExtra("exportType")!!,
                         epubSize = intent.getIntExtra("epubSize", 1),
-                        epubScope = intent.getStringExtra("epubScope")
+                        epubScope = intent.getStringExtra("epubScope"),
+                        useReplace = intent.getBooleanExtra("useReplace", false),
+                        cacheFirst = intent.getBooleanExtra("cacheFirst", false)
                     )
                     waitExportBooks[bookUrl] = exportConfig
                     exportMsg[bookUrl] = getString(R.string.export_wait)
@@ -197,7 +204,12 @@ class ExportBookService : BaseService() {
                             ).export(exportConfig.path, book)
                         }
                     } else {
-                        exportTxt(exportConfig.path, book)
+                        exportTxt(
+                            exportConfig.path,
+                            book,
+                            exportConfig.useReplace,
+                            exportConfig.cacheFirst
+                        )
                     }
                     exportMsg[book.bookUrl] = getString(R.string.export_success)
                 } catch (e: Throwable) {
@@ -232,21 +244,38 @@ class ExportBookService : BaseService() {
         val src: String
     )
 
-    private suspend fun exportTxt(path: String, book: Book) {
+    private suspend fun exportTxt(
+        path: String,
+        book: Book,
+        forceUseReplace: Boolean,
+        cacheFirst: Boolean
+    ) {
         exportMsg.remove(book.bookUrl)
         postEvent(EventBus.EXPORT_BOOK, book.bookUrl)
         val fileDoc = FileDoc.fromDir(path)
-        exportTxt(fileDoc, book)
+        exportTxt(fileDoc, book, forceUseReplace, cacheFirst)
     }
 
-    private suspend fun exportTxt(fileDoc: FileDoc, book: Book) {
+    private suspend fun exportTxt(
+        fileDoc: FileDoc,
+        book: Book,
+        forceUseReplace: Boolean,
+        cacheFirst: Boolean
+    ) {
+        if (cacheFirst) {
+            cacheMissingChapters(book)
+        }
         val filename = book.getExportFileName("txt")
         fileDoc.find(filename)?.delete()
 
         val bookDoc = fileDoc.createFileIfNotExist(filename)
         val charset = Charset.forName(AppConfig.exportCharset)
         bookDoc.openOutputStream().getOrThrow().bufferedWriter(charset).use { bw ->
-            getAllContents(book) { text, srcList ->
+            // UTF-8 写入 BOM，否则 ES 文件管理器等工具会按 GB18030 猜测编码，中文全部乱码
+            if (charset.name().equals("UTF-8", true)) {
+                bw.write("\uFEFF")
+            }
+            getAllContents(book, forceUseReplace) { text, srcList ->
                 bw.write(text)
                 srcList?.forEach {
                     val vFile = BookHelp.getImage(book, it.src)
@@ -269,11 +298,39 @@ class ExportBookService : BaseService() {
         }
     }
 
+    /**
+     * 导出前缓存缺失章节，限制并发以避免一次性拉取过多导致封号。
+     * 并发控制在 3 章以内。
+     */
+    private suspend fun cacheMissingChapters(book: Book) {
+        if (book.isLocal) return
+        val bookSource = appDb.bookSourceDao.getBookSource(book.origin) ?: return
+        val missingChapters = appDb.bookChapterDao.getChapterList(book.bookUrl)
+            .filter { !BookHelp.hasContent(book, it) }
+        if (missingChapters.isEmpty()) return
+        notificationContentText = "正在缓存未下载章节...(${missingChapters.size}章)"
+        upExportNotification()
+        try {
+            flow {
+                missingChapters.forEach { emit(it) }
+            }.mapAsync(3) { chapter ->
+                runCatching {
+                    WebBook.getContentAwait(bookSource, book, chapter)
+                }
+            }.collect { }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            AppLog.put("缓存未下载章节失败\n${e.localizedMessage}", e)
+        }
+    }
+
     private suspend fun getAllContents(
         book: Book,
+        forceUseReplace: Boolean,
         append: (text: String, srcList: ArrayList<SrcData>?) -> Unit
     ) = coroutineScope {
-        val useReplace = AppConfig.exportUseReplace && book.getUseReplaceRule()
+        val useReplace = (if (forceUseReplace) true else AppConfig.exportUseReplace) && book.getUseReplaceRule()
         val contentProcessor = ContentProcessor.get(book.name, book.origin)
         val qy = "${book.name}\n${
             getString(R.string.author_show, book.getRealAuthor())
@@ -298,7 +355,10 @@ class ExportBookService : BaseService() {
         }.collectIndexed { index, result ->
             postEvent(EventBus.EXPORT_BOOK, book.bookUrl)
             exportProgress[book.bookUrl] = index
-            append.invoke(result.first, result.second)
+            // 空内容（未缓存章节）不写入，避免产生多余空行
+            if (result.first.isNotEmpty()) {
+                append.invoke(result.first, result.second)
+            }
         }
 
     }
@@ -310,16 +370,25 @@ class ExportBookService : BaseService() {
         useReplace: Boolean
     ): Pair<String, ArrayList<SrcData>?> {
         val content = BookHelp.getContent(book, chapter)
+        // 本地书籍读取失败时 LocalBook 会返回一段错误提示文本，导出文件里不能带这种东西
+        if (content != null && content.startsWith("获取本地书籍内容失败")) {
+            return Pair("", null)
+        }
+        // 未缓存的章节直接跳过，避免导出文件里出现占位文本（「直接导出」场景）
+        if (content.isNullOrBlank() && !chapter.isVolume) {
+            return Pair("", null)
+        }
         val content1 = contentProcessor
             .getContent(
                 book,
                 // 不导出vip标识
                 chapter.apply { isVip = false },
-                content ?: if (chapter.isVolume) "" else "null",
+                content ?: "",
                 includeTitle = !AppConfig.exportNoChapterName,
                 useReplace = useReplace,
                 chineseConvert = false,
-                reSegment = false
+                reSegment = false,
+                useHighlight = false
             ).toString()
         if (AppConfig.exportPictureFile) {
             //txt导出图片文件
@@ -524,6 +593,7 @@ class ExportBookService : BaseService() {
         //正文
         val useReplace = AppConfig.exportUseReplace && book.getUseReplaceRule()
         val contentProcessor = ContentProcessor.get(book.name, book.origin)
+        val replaceBook = book.toReplaceBook()
         val threads = if (AppConfig.parallelExportBook) {
             AppConst.MAX_THREAD
         } else {
@@ -558,7 +628,8 @@ class ExportBookService : BaseService() {
                 isVip = false
                 getDisplayTitle(
                     contentProcessor.getTitleReplaceRules(),
-                    useReplace = useReplace
+                    useReplace = useReplace,
+                    replaceBook = replaceBook
                 )
             }
             val chapterResource = ResourceUtil.createChapterResource(
@@ -710,6 +781,7 @@ class ExportBookService : BaseService() {
             //正文
             val useReplace = AppConfig.exportUseReplace && book.getUseReplaceRule()
             val contentProcessor = ContentProcessor.get(book.name, book.origin)
+            val replaceBook = book.toReplaceBook()
             var chapterList: MutableList<BookChapter> = ArrayList()
             appDb.bookChapterDao.getChapterList(book.bookUrl).forEachIndexed { index, chapter ->
                 if (scope.contains(index)) {
@@ -728,7 +800,7 @@ class ExportBookService : BaseService() {
                 min(scope.size, (epubBookIndex + 1) * size)
             )
             chapterList.forEachIndexed { index, chapter ->
-                coroutineContext.ensureActive()
+                currentCoroutineContext().ensureActive()
                 updateProgress(chapterList, index)
                 BookHelp.getContent(book, chapter).let { content ->
                     val (contentFix, resources) = fixPic(
@@ -752,7 +824,8 @@ class ExportBookService : BaseService() {
                         isVip = false
                         getDisplayTitle(
                             contentProcessor.getTitleReplaceRules(),
-                            useReplace = useReplace
+                            useReplace = useReplace,
+                            replaceBook = replaceBook
                         )
                     }
                     epubBook.addSection(

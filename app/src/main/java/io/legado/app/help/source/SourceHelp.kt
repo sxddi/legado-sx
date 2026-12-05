@@ -1,5 +1,10 @@
 package io.legado.app.help.source
 
+import android.content.Intent
+import android.os.Build
+import androidx.annotation.RequiresApi
+import androidx.core.content.ContextCompat
+import io.legado.app.constant.PreferKey
 import io.legado.app.constant.SourceType
 import io.legado.app.data.appDb
 import io.legado.app.data.entities.BaseSource
@@ -12,9 +17,15 @@ import io.legado.app.help.coroutine.Coroutine
 import io.legado.app.model.AudioPlay
 import io.legado.app.model.ReadBook
 import io.legado.app.model.ReadManga
+import io.legado.app.model.VideoPlay
+import io.legado.app.service.VideoPlayService
+import io.legado.app.ui.video.VideoPlayerActivity
 import io.legado.app.utils.EncoderUtils
+import io.legado.app.utils.getPrefBoolean
 import io.legado.app.utils.NetworkUtils
 import io.legado.app.utils.splitNotBlank
+import io.legado.app.utils.startActivity
+import io.legado.app.R
 import io.legado.app.utils.toastOnUi
 import splitties.init.appCtx
 
@@ -39,6 +50,8 @@ object SourceHelp {
             return AudioPlay.bookSource
         } else if (ReadManga.bookSource?.bookSourceUrl == key) {
             return ReadManga.bookSource
+        } else if (VideoPlay.source?.getKey() == key) {
+            return VideoPlay.source
         }
         return appDb.bookSourceDao.getBookSource(key)
             ?: appDb.rssSourceDao.getByKey(key)
@@ -172,6 +185,30 @@ object SourceHelp {
                 bookSource.customOrder = index
             }
             appDb.bookSourceDao.upOrder(sources)
+        }
+    }
+
+    fun openVideoPlayer(source: BaseSource?, url: String, title: String, isFloat: Boolean) {
+        // 「隐藏视频/漫画/音乐入口」开启时拦截，关闭则恢复原版播放
+        if (appCtx.getPrefBoolean(PreferKey.hideRichMedia)) {
+            appCtx.toastOnUi(R.string.rich_media_removed)
+            return
+        }
+        if (isFloat) {
+            val intent = Intent(appCtx, VideoPlayService::class.java).apply {
+                putExtra("videoUrl", url)
+                putExtra("videoTitle", title)
+                putExtra("sourceKey", source?.getKey())
+                putExtra("sourceType", source?.getSourceType())
+            }
+            ContextCompat.startForegroundService(appCtx, intent)
+        } else {
+            appCtx.startActivity<VideoPlayerActivity> {
+                putExtra("videoUrl", url)
+                putExtra("videoTitle", title)
+                putExtra("sourceKey", source?.getKey())
+                putExtra("sourceType", source?.getSourceType())
+            }
         }
     }
 

@@ -14,6 +14,7 @@ import com.jeremyliao.liveeventbus.LiveEventBus
 import io.legado.app.R
 import io.legado.app.constant.EventBus
 import io.legado.app.constant.PreferKey
+import io.legado.app.databinding.DialogEditCodeBinding
 import io.legado.app.databinding.DialogEditTextBinding
 import io.legado.app.help.AppFreezeMonitor
 import io.legado.app.help.DispatchersMonitor
@@ -26,16 +27,21 @@ import io.legado.app.model.CheckSource
 import io.legado.app.model.ImageProvider
 import io.legado.app.receiver.SharedReceiverActivity
 import io.legado.app.service.WebService
+import io.legado.app.ui.about.ReadRecordActivity
 import io.legado.app.ui.file.HandleFileContract
+import io.legado.app.ui.video.config.SettingsDialog
+import io.legado.app.ui.widget.code.addJsonPattern
 import io.legado.app.ui.widget.number.NumberPickerDialog
 import io.legado.app.utils.LogUtils
 import io.legado.app.utils.getPrefBoolean
+import io.legado.app.utils.isJsonObject
 import io.legado.app.utils.postEvent
 import io.legado.app.utils.putPrefBoolean
 import io.legado.app.utils.putPrefString
 import io.legado.app.utils.removePref
 import io.legado.app.utils.restart
 import io.legado.app.utils.setEdgeEffectColor
+import io.legado.app.utils.startActivity
 import io.legado.app.utils.showDialogFragment
 import splitties.init.appCtx
 
@@ -57,6 +63,8 @@ class OtherConfigFragment : PreferenceFragment(),
         }
     }
 
+    private var onlyUpdateReadPref: Preference? = null
+
     override fun onCreatePreferences(savedInstanceState: Bundle?, rootKey: String?) {
         putPrefBoolean(PreferKey.processText, isProcessTextEnabled())
         addPreferencesFromResource(R.xml.pref_config_other)
@@ -71,6 +79,19 @@ class OtherConfigFragment : PreferenceFragment(),
         upPreferenceSummary(PreferKey.bitmapCacheSize, AppConfig.bitmapCacheSize.toString())
         upPreferenceSummary(PreferKey.imageRetainNum, AppConfig.imageRetainNum.toString())
         upPreferenceSummary(PreferKey.sourceEditMaxLine, AppConfig.sourceEditMaxLine.toString())
+        onlyUpdateReadPref = findPreference<Preference>(PreferKey.onlyUpdateRead)?.also {
+            it.isVisible = AppConfig.autoRefreshBook
+        }
+        upRichMediaVisibility()
+    }
+
+    /**
+     * 视频/漫画/音频入口被隐藏时，设置里的「漫画界面」「视频设置」也一并隐藏
+     */
+    private fun upRichMediaVisibility() {
+        val hide = getPrefBoolean(PreferKey.hideRichMedia)
+        findPreference<Preference>("showMangaUi")?.isVisible = !hide
+        findPreference<Preference>("videoSetting")?.isVisible = !hide
     }
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
@@ -78,6 +99,7 @@ class OtherConfigFragment : PreferenceFragment(),
         activity?.setTitle(R.string.other_setting)
         preferenceManager.sharedPreferences?.registerOnSharedPreferenceChangeListener(this)
         listView.setEdgeEffectColor(primaryColor)
+        listView.post { setupCardBackgrounds() }
     }
 
     override fun onDestroy() {
@@ -88,6 +110,8 @@ class OtherConfigFragment : PreferenceFragment(),
     override fun onPreferenceTreeClick(preference: Preference): Boolean {
         when (preference.key) {
             PreferKey.userAgent -> showUserAgentDialog()
+            PreferKey.customHosts -> showCustomHostsDialog()
+            PreferKey.videoSetting -> showDialogFragment(SettingsDialog(requireActivity()))
             PreferKey.defaultBookTreeUri -> localBookTreeSelect.launch {
                 title = getString(R.string.select_book_folder)
                 mode = HandleFileContract.DIR_SYS
@@ -120,6 +144,7 @@ class OtherConfigFragment : PreferenceFragment(),
                     AppConfig.webPort = it
                 }
 
+            "readRecordEntry" -> startActivity<ReadRecordActivity>()
             PreferKey.cleanCache -> clearCache()
             PreferKey.uploadRule -> showDialogFragment<DirectLinkUploadConfig>()
             PreferKey.checkSource -> showDialogFragment<CheckSourceConfig>()
@@ -172,6 +197,8 @@ class OtherConfigFragment : PreferenceFragment(),
                 postEvent(PreferKey.threadCount, "")
             }
 
+            PreferKey.hideRichMedia -> upRichMediaVisibility()
+
             PreferKey.webPort -> {
                 upPreferenceSummary(key, AppConfig.webPort.toString())
                 if (WebService.isRun) {
@@ -221,6 +248,15 @@ class OtherConfigFragment : PreferenceFragment(),
             PreferKey.sourceEditMaxLine -> {
                 upPreferenceSummary(key, AppConfig.sourceEditMaxLine.toString())
             }
+
+            PreferKey.autoRefresh -> {
+                val isEnabled = sharedPreferences?.getBoolean(key, false) ?: false
+                onlyUpdateReadPref?.isVisible = isEnabled
+            }
+
+            PreferKey.readIterationPopup, PreferKey.readIterationShowTag -> {
+                postEvent(EventBus.UP_BOOKSHELF, "")
+            }
         }
     }
 
@@ -264,6 +300,27 @@ class OtherConfigFragment : PreferenceFragment(),
                     removePref(PreferKey.userAgent)
                 } else {
                     putPrefString(PreferKey.userAgent, userAgent)
+                }
+            }
+            cancelButton()
+        }
+    }
+
+    @SuppressLint("InflateParams")
+    private fun showCustomHostsDialog() {
+        alert(getString(R.string.custom_hosts)) {
+            val alertBinding = DialogEditCodeBinding.inflate(layoutInflater).apply {
+                editViewC.hint = getString(R.string.json_format)
+                editView.addJsonPattern()
+                editView.setText(AppConfig.customHosts)
+            }
+            customView { alertBinding.root }
+            okButton {
+                val customHosts = alertBinding.editView.text?.toString()
+                if (customHosts.isJsonObject()) {
+                    putPrefString(PreferKey.customHosts, customHosts!!)
+                } else {
+                    removePref(PreferKey.customHosts)
                 }
             }
             cancelButton()

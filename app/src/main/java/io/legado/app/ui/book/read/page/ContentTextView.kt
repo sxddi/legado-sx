@@ -7,17 +7,22 @@ import android.util.AttributeSet
 import android.view.MotionEvent
 import android.view.View
 import io.legado.app.R
+import io.legado.app.data.entities.BookThought
 import io.legado.app.data.entities.Bookmark
+import io.legado.app.help.book.isOnLineTxt
 import io.legado.app.help.config.AppConfig
 import io.legado.app.model.ReadBook
+import io.legado.app.ui.association.OpenUrlConfirmActivity
 import io.legado.app.ui.book.read.page.delegate.PageDelegate
 import io.legado.app.ui.book.read.page.entities.TextLine
 import io.legado.app.ui.book.read.page.entities.TextPage
 import io.legado.app.ui.book.read.page.entities.TextPos
 import io.legado.app.ui.book.read.page.entities.column.BaseColumn
 import io.legado.app.ui.book.read.page.entities.column.ButtonColumn
+import io.legado.app.ui.book.read.page.entities.column.TextHtmlColumn
 import io.legado.app.ui.book.read.page.entities.column.ImageColumn
 import io.legado.app.ui.book.read.page.entities.column.ReviewColumn
+import io.legado.app.ui.book.read.page.entities.column.TextBaseColumn
 import io.legado.app.ui.book.read.page.entities.column.TextColumn
 import io.legado.app.ui.book.read.page.provider.ChapterProvider
 import io.legado.app.ui.book.read.page.provider.TextPageFactory
@@ -26,6 +31,7 @@ import io.legado.app.utils.activity
 import io.legado.app.utils.dpToPx
 import io.legado.app.utils.getCompatColor
 import io.legado.app.utils.showDialogFragment
+import io.legado.app.utils.startActivity
 import io.legado.app.utils.toastOnUi
 import java.util.concurrent.Executors
 import kotlin.math.max
@@ -60,6 +66,8 @@ class ContentTextView(context: Context, attrs: AttributeSet?) : View(context, at
     private var autoPager: AutoPager? = null
     private var isScroll = false
     private val renderRunnable by lazy { Runnable { preRenderPage() } }
+    private var lastClickTime = 0L
+    private var doubleClick = false
 
     //绘制图片的paint
     val imagePaint by lazy {
@@ -150,6 +158,12 @@ class ContentTextView(context: Context, attrs: AttributeSet?) : View(context, at
             val offset = (ChapterProvider.visibleHeight - textPage.height).toInt()
             pageOffset = min(0, offset)
             pageDelegate?.abortAnim()
+            // 滚动到末尾时触发读完回调（利用 noNext 防止重复触发）
+            val delegate = pageDelegate
+            if (delegate != null && !delegate.noNext) {
+                delegate.noNext = true
+                ReadBook.callBack?.onBookEnd()
+            }
         } else if (pageOffset > 0) {
             if (pageFactory.moveToPrev(true)) {
                 pageOffset -= textPage.height.toInt()
@@ -221,6 +235,11 @@ class ContentTextView(context: Context, attrs: AttributeSet?) : View(context, at
                     column.selected = true
                     select(textPos)
                 }
+                is TextHtmlColumn -> {
+                    if (!selectAble) return@touch
+                    column.selected = true
+                    select(textPos)
+                }
             }
         }
     }
@@ -231,6 +250,28 @@ class ContentTextView(context: Context, attrs: AttributeSet?) : View(context, at
      */
     @Suppress("UNUSED_ANONYMOUS_PARAMETER")
     fun click(x: Float, y: Float): Boolean {
+        for (relativePos in 0..2) {
+            val relativeOffset = relativeOffset(relativePos)
+            if (relativePos > 0 && (!callBack.isScroll || relativeOffset >= ChapterProvider.visibleHeight)) break
+            val textPage = relativePage(relativePos)
+            if (textPage.isBookplateStart || textPage.isBookplateEnd) {
+                ReadBook.book?.let { book ->
+                    if (io.legado.app.ui.book.read.page.provider.BookplateDrawer.onClick(context, x, y, textPage, book, relativeOffset)) {
+                        postInvalidate()
+                        return true
+                    }
+                }
+            }
+        }
+
+        val currentTime = System.currentTimeMillis()
+        val debounceClick = currentTime - lastClickTime < 300L //300毫秒防抖和双击
+        lastClickTime = currentTime
+        doubleClick = if (debounceClick) {
+            !doubleClick
+        } else {
+            false
+        }
         var handled = false
         touch(x, y) { _, textPos, textPage, textLine, column ->
             when (column) {
@@ -244,9 +285,68 @@ class ContentTextView(context: Context, attrs: AttributeSet?) : View(context, at
                     handled = true
                 }
 
-                is ImageColumn -> if (AppConfig.previewImageByClick) {
-                    activity?.showDialogFragment(PhotoDialog(column.src))
-                    handled = true
+                is TextColumn -> {
+                    column.thoughtText?.let {
+                        callBack.onThoughtClick(it)
+                        handled = true
+                    }
+                }
+
+                is ImageColumn -> when (AppConfig.clickImgWay) {
+                    "1" -> { //预览图片
+                        activity?.showDialogFragment(PhotoDialog(column.src, isBook = true))
+                        handled = true
+                    }
+                    "2" -> { //兼容处理
+                        if (!debounceClick) {
+                            if (ReadBook.book?.isOnLineTxt == true) {
+                                val click = column.click
+                                val src = column.src
+                                if (!click.isNullOrBlank()) {
+                                    callBack.clickImg(click, src)
+                                    handled = true
+                                } else {
+                                    handled = callBack.oldClickImg(src)
+                                }
+                            }
+                        }
+                    }
+                    "3" -> { //关闭
+                        handled = false
+                    }
+                    "4" -> { //双击
+                        if (doubleClick) {
+                            val click = column.click
+                            if (!click.isNullOrBlank()) {
+                                callBack.clickImg(click, column.src)
+                                handled = true
+                            }
+                        } else {
+                            handled = true
+                        }
+                    }
+                    else -> { //默认点击
+                        if (!debounceClick) {
+                            val click = column.click
+                            if (!click.isNullOrBlank()) {
+                                callBack.clickImg(click, column.src)
+                                handled = true
+                            }
+                        }
+                    }
+                }
+                is TextHtmlColumn -> {
+                    column.linkUrl?.let { url ->
+                        activity?.startActivity<OpenUrlConfirmActivity> {
+                            putExtra("uri", url)
+                        }
+                        handled = true
+                    } ?: run {
+                        column.thoughtText?.let {
+                            callBack.onThoughtClick(it)
+                            handled = true
+                        }
+                    }
                 }
             }
         }
@@ -262,7 +362,7 @@ class ContentTextView(context: Context, attrs: AttributeSet?) : View(context, at
         select: (textPos: TextPos) -> Unit,
     ) {
         touchRough(x, y) { _, textPos, _, _, column ->
-            if (column is TextColumn) {
+            if (column is TextBaseColumn) {
                 column.selected = true
                 select(textPos)
             }
@@ -536,7 +636,7 @@ class ContentTextView(context: Context, attrs: AttributeSet?) : View(context, at
                 textPos.lineIndex = lineIndex
                 for ((charIndex, column) in textLine.columns.withIndex()) {
                     textPos.columnIndex = charIndex
-                    if (column is TextColumn) {
+                    if (column is TextBaseColumn) {
                         val compareStart = textPos.compare(selectStart)
                         val compareEnd = textPos.compare(selectEnd)
                         column.selected = compareStart >= 0 && compareEnd <= 0
@@ -554,13 +654,13 @@ class ContentTextView(context: Context, attrs: AttributeSet?) : View(context, at
 
     private fun upSelectedStart(x: Float, y: Float, top: Float) {
         callBack.run {
-            upSelectedStart(x, y + headerHeight, top + headerHeight)
+            upSelectedStart(x + imgBgPaddingStart, y + headerHeight, top + headerHeight)
         }
     }
 
     private fun upSelectedEnd(x: Float, y: Float) {
         callBack.run {
-            upSelectedEnd(x, y + headerHeight)
+            upSelectedEnd(x + imgBgPaddingStart, y + headerHeight)
         }
     }
 
@@ -575,7 +675,7 @@ class ContentTextView(context: Context, attrs: AttributeSet?) : View(context, at
             val textPage = relativePage(relativePos)
             textPage.lines.forEach { textLine ->
                 textLine.columns.forEach {
-                    if (it is TextColumn) {
+                    if (it is TextBaseColumn) {
                         it.selected = false
                         if (clearSearchResult) {
                             it.isSearchResult = false
@@ -599,31 +699,34 @@ class ContentTextView(context: Context, attrs: AttributeSet?) : View(context, at
             textPos.relativePagePos = relativePos
             textPage.lines.forEachIndexed { lineIndex, textLine ->
                 textPos.lineIndex = lineIndex
+                val artificialCount = maxOf(0, textLine.columns.size - textLine.charSize)
                 textLine.columns.forEachIndexed { charIndex, column ->
-                    textPos.columnIndex = charIndex
-                    val compareStart = textPos.compare(selectStart)
-                    val compareEnd = textPos.compare(selectEnd)
-                    if (column is TextColumn) {
-                        when {
-                            compareStart == -1 -> if (
-                                selectStart.columnIndex == textLine.columns.size
-                                && charIndex == textLine.columns.lastIndex
-                            ) {
-                                builder.append("\n")
-                            }
-
-                            compareEnd == 1 -> if (selectEnd.columnIndex == -1 && charIndex == 0) {
-                                builder.append("\n")
-                            }
-
-                            compareStart >= 0 && compareEnd <= 0 -> {
-                                builder.append(column.charData)
-                                if (
-                                    textLine.isParagraphEnd
+                    if (charIndex >= artificialCount) {
+                        textPos.columnIndex = charIndex
+                        val compareStart = textPos.compare(selectStart)
+                        val compareEnd = textPos.compare(selectEnd)
+                        if (column is TextBaseColumn) {
+                            when {
+                                compareStart == -1 -> if (
+                                    selectStart.columnIndex == textLine.columns.size
                                     && charIndex == textLine.columns.lastIndex
-                                    && compareEnd != 0
                                 ) {
                                     builder.append("\n")
+                                }
+
+                                compareEnd == 1 -> if (selectEnd.columnIndex == -1 && charIndex == artificialCount) {
+                                    builder.append("\n")
+                                }
+
+                                compareStart >= 0 && compareEnd <= 0 -> {
+                                    builder.append(column.charData)
+                                    if (
+                                        textLine.isParagraphEnd
+                                        && charIndex == textLine.columns.lastIndex
+                                        && compareEnd != 0
+                                    ) {
+                                        builder.append("\n")
+                                    }
                                 }
                             }
                         }
@@ -642,9 +745,36 @@ class ContentTextView(context: Context, attrs: AttributeSet?) : View(context, at
                     chapterIndex = page.chapterIndex
                     chapterPos = chapter.getReadLength(page.index) +
                             page.getPosByLineColumn(selectStart.lineIndex, selectStart.columnIndex)
-                    chapterName = chapter.title
+                    chapterName = chapter.chapter.title
                     bookText = getSelectedText()
                 }
+            }
+        }
+        return null
+    }
+
+    fun createThought(): BookThought? {
+        val page = relativePage(selectStart.relativePagePos)
+        page.getTextChapter().let { chapter ->
+            val selectedText = getSelectedText().trimEnd('\r', '\n')
+            if (selectedText.isBlank()) {
+                return null
+            }
+            ReadBook.book?.let { book ->
+                val lastStyle = io.legado.app.ui.book.thought.ThoughtUnderlineStyleDialog.lastUsedStyle()
+                return BookThought(
+                    bookName = book.name,
+                    bookAuthor = book.author,
+                    chapterIndex = page.chapterIndex,
+                    chapterPos = chapter.getReadLength(page.index) +
+                            page.getPosByLineColumn(selectStart.lineIndex, selectStart.columnIndex),
+                    chapterName = chapter.chapter.title,
+                    selectedText = selectedText,
+                    textHash = selectedText.hashCode().toString(),
+                    underlineStyle = lastStyle.style,
+                    underlineWeight = lastStyle.weight,
+                    underlineColor = lastStyle.color
+                )
             }
         }
         return null
@@ -704,6 +834,7 @@ class ContentTextView(context: Context, attrs: AttributeSet?) : View(context, at
 
     interface CallBack {
         val headerHeight: Int
+        val imgBgPaddingStart: Int
         val pageFactory: TextPageFactory
         val pageDelegate: PageDelegate?
         val isScroll: Boolean
@@ -713,5 +844,8 @@ class ContentTextView(context: Context, attrs: AttributeSet?) : View(context, at
         fun onImageLongPress(x: Float, y: Float, src: String)
         fun onCancelSelect()
         fun onLongScreenshotTouchEvent(event: MotionEvent): Boolean
+        fun oldClickImg(src: String): Boolean
+        fun clickImg(click: String, src: String)
+        fun onThoughtClick(selectedText: String)
     }
 }
